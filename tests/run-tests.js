@@ -1,0 +1,653 @@
+"use strict";
+const Icones = require("../icones.js");
+const Filtres = require("../filtres.js");
+const Chrome = require("../chrome-natif.js");
+let checks = 0;
+function ok(cond, label) { checks++; if (!cond) throw new Error(label); }
+
+// Icones : une famille, currentColor, aucun glyphe texte.
+for (const nom of Object.keys(Icones.PATHS)) {
+  const svg = Icones.svg(nom, 20);
+  ok(svg.includes('viewBox="0 0 24 24"'), "icone viewBox " + nom);
+  ok(svg.includes('stroke="currentColor"'), "icone currentColor " + nom);
+  ok(svg.includes('width="20"'), "icone taille " + nom);
+}
+ok(Icones.svg("inconnue").includes("<svg"), "icone inconnue sans crash");
+
+// Filtres : OU dans la famille, ET entre familles, compte affiche
+// egale compte resultant par bascule, recherche par mots sans
+// accents.
+const items = [
+  { id: 1, couleur: ["rouge"], taille: ["s"], texte: "La réunion des parapluies" },
+  { id: 2, couleur: ["bleu"], taille: ["m"], texte: "Budget biscuits" },
+  { id: 3, couleur: ["rouge", "bleu"], taille: ["s"], texte: "Classeur bleu" },
+  { id: 4, couleur: [], taille: ["l"], texte: "Arbre du hall" },
+];
+const moteur = Filtres.createEngine([
+  { key: "couleur", label: "Couleur", options: ["rouge", "bleu", "vert"],
+    values: (item) => item.couleur },
+  { key: "taille", label: "Taille", options: ["s", "m", "l"],
+    values: (item) => item.taille },
+], (item) => item.texte);
+ok(moteur.apply(items, { couleur: ["rouge", "bleu"] }).length === 3, "OU famille");
+ok(moteur.apply(items, { couleur: ["rouge"], taille: ["m"] }).length === 0, "ET familles");
+ok(moteur.apply(items, { search: "reunion parapluies" }).length === 1, "recherche mots");
+ok(moteur.apply(items, { search: "RÉUNION" }).length === 1, "recherche accents casse");
+for (const key of ["couleur", "taille"]) {
+  const base = { couleur: ["rouge"], search: "" };
+  const comptes = moteur.counts(items, base, key);
+  for (const valeur of moteur.options(items, key)) {
+    ok(comptes[valeur] === moteur.apply(items, moteur.toggle(base, key, valeur)).length,
+      "compte resultant " + key + " " + valeur);
+  }
+}
+ok(moteur.counts(items, {}, "couleur").vert === 0, "option zero visible");
+ok(moteur.activeFamilies({ couleur: ["rouge"] }).join() === "couleur", "familles actives");
+ok(!moteur.isActive(moteur.empty()), "vide inactif");
+
+// Chrome d'interface : tap vide bascule, scroll masque, interactif
+// ne bascule jamais, fiche ouverte protege.
+function fauxRoot() {
+  const listeners = {};
+  return {
+    scrollTop: 0,
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    removeEventListener: (type) => { delete listeners[type]; },
+    fire: (type, event) => listeners[type] && listeners[type](event || {}),
+  };
+}
+const root = fauxRoot();
+const shell = { classes: new Set(),
+  classList: { toggle: (nom, force) => force ? shell.classes.add(nom) : shell.classes.delete(nom) } };
+let fiche = false;
+const chrome = Chrome.createInterfaceChrome({
+  root,
+  shell: () => shell,
+  hiddenClass: "masque",
+  isSheetOpen: () => fiche,
+});
+const cibleVide = { closest: () => null };
+const cibleBouton = { closest: () => ({}) };
+root.fire("click", { target: cibleVide });
+ok(!chrome.isVisible() && shell.classes.has("masque"), "tap vide masque");
+root.fire("click", { target: cibleBouton });
+ok(!chrome.isVisible(), "bouton ne bascule pas");
+root.fire("click", { target: cibleVide });
+ok(chrome.isVisible(), "tap vide reaffiche");
+root.scrollTop = 120;
+root.fire("scroll");
+ok(!chrome.isVisible(), "scroll masque");
+chrome.show();
+fiche = true;
+root.fire("click", { target: cibleVide });
+ok(chrome.isVisible(), "fiche ouverte, pas de bascule");
+chrome.destroy();
+
+// Chrome natif : hideNavigation feature-detecte, restauration.
+let cache = 0;
+let restaure = 0;
+const classes = new Set(["has-native-chrome"]);
+const fauxDoc = {
+  body: { classList: {
+    contains: (nom) => classes.has(nom),
+    toggle: () => {},
+  } },
+  defaultView: {
+    setTimeout: (fn) => { fn(); return 1; },
+    clearTimeout: () => {},
+    requestAnimationFrame: (fn) => fn(),
+    MutationObserver: class { observe() {} disconnect() {} },
+    innerHeight: 874,
+    visualViewport: { height: 874 },
+  },
+  querySelector: () => null,
+};
+const natif = Chrome.createNativeChrome({
+  app: { mobileNavbar: {
+    hideNavigation: () => { cache++; classes.add("is-hidden-nav"); },
+    restoreNavigation: () => { restaure++; classes.delete("is-hidden-nav"); },
+  } },
+  getDocument: () => fauxDoc,
+  isActive: () => true,
+  isSheetOpen: () => false,
+});
+natif.hide();
+ok(cache === 1 && natif.isHidden(), "hideNavigation appele et verifie");
+natif.restore();
+ok(restaure === 1 && !natif.isHidden(), "restoreNavigation appele");
+
+// ------------------------------------------------------------------
+// Mini DOM synthetique pour tester les composants sans navigateur.
+// Supporte ce que les modules utilisent : createElement, classes,
+// attributs, dataset, listeners, closest, querySelectorAll simple.
+// La geometrie reelle 402 par 874 est prouvee par la simulation
+// tests/simulation, pas ici.
+const Composants = require("../composants.js");
+const Chat = require("../chat.js");
+const Autocomplete = require("../autocomplete.js");
+const Ecriture = require("../ecriture.js");
+global.IconesPartagees = Icones;
+global.ComposantsPartages = Composants;
+
+function fauxDocument() {
+  const doc = { defaultView: null };
+  function correspond(el, selecteur) {
+    return selecteur.split(",").some((brut) => {
+      const s = brut.trim();
+      if (s.startsWith(".")) return el.classes.has(s.slice(1));
+      if (s.startsWith("[")) {
+        const m = s.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/);
+        if (!m) return false;
+        const v = el.getAttribute(m[1]);
+        return m[2] === undefined ? v !== null : v === m[2];
+      }
+      return el.tagName === s.toUpperCase();
+    });
+  }
+  function element(tag) {
+    const el = {
+      tagName: tag.toUpperCase(), children: [], parent: null,
+      classes: new Set(), attrs: {}, listeners: {}, dataset: {},
+      style: { setProperty: (k, v) => { el.style[k] = v; } },
+      ownerDocument: doc, value: "", disabled: false, hidden: false,
+      scrollHeight: 40, selectionStart: 0, selectionEnd: 0,
+      _texte: "", _html: "",
+      classList: {
+        add: (c) => el.classes.add(c),
+        remove: (c) => el.classes.delete(c),
+        contains: (c) => el.classes.has(c),
+        toggle: (c, force) => {
+          const actif = force === undefined ? !el.classes.has(c) : force;
+          if (actif) el.classes.add(c); else el.classes.delete(c);
+          return actif;
+        },
+      },
+      setAttribute: (k, v) => { el.attrs[k] = String(v); },
+      getAttribute: (k) => (k in el.attrs ? el.attrs[k] : null),
+      appendChild: (enfant) => {
+        enfant.parent = el; el.children.push(enfant); return enfant;
+      },
+      addEventListener: (type, fn) => {
+        (el.listeners[type] = el.listeners[type] || []).push(fn);
+      },
+      removeEventListener: () => {},
+      fire: (type, event) => {
+        const e = Object.assign({ target: el, preventDefault() {
+          e.defaultPrevented = true;
+        } }, event || {});
+        for (const fn of (el.listeners[type] || []).slice()) fn(e);
+        return e;
+      },
+      click: () => el.fire("click"),
+      focus: () => { doc.activeElement = el; },
+      blur: () => el.fire("blur"),
+      setSelectionRange: (a, b) => {
+        el.selectionStart = a; el.selectionEnd = b;
+      },
+      remove: () => {
+        if (el.parent) {
+          el.parent.children = el.parent.children.filter((c) => c !== el);
+        }
+      },
+      closest: (selecteur) => {
+        let courant = el;
+        while (courant) {
+          if (correspond(courant, selecteur)) return courant;
+          courant = courant.parent;
+        }
+        return null;
+      },
+      querySelectorAll: (selecteur) => {
+        const sortie = [];
+        const visiter = (noeud) => {
+          for (const enfant of noeud.children) {
+            if (correspond(enfant, selecteur)) sortie.push(enfant);
+            visiter(enfant);
+          }
+        };
+        visiter(el);
+        return sortie;
+      },
+      querySelector: (selecteur) => el.querySelectorAll(selecteur)[0] || null,
+      getBoundingClientRect: () => ({ bottom: 856, top: 780 }),
+    };
+    Object.defineProperty(el, "className", {
+      get: () => Array.from(el.classes).join(" "),
+      set: (v) => {
+        el.classes = new Set(String(v).split(/\s+/).filter(Boolean));
+      },
+    });
+    Object.defineProperty(el, "textContent", {
+      get: () => el._texte + el.children.map((c) => c.textContent).join(""),
+      set: (v) => { el._texte = String(v); el.children = []; },
+    });
+    Object.defineProperty(el, "innerHTML", {
+      get: () => el._html,
+      set: (v) => { el._html = String(v); if (!v) el.children = []; },
+    });
+    return el;
+  }
+  doc.createElement = element;
+  doc.createTextNode = (texte) => {
+    const noeud = element("span");
+    noeud._texte = String(texte);
+    return noeud;
+  };
+  doc.defaultView = {
+    innerHeight: 874,
+    setTimeout: (fn) => { fn(); return 1; },
+    clearTimeout: () => {},
+    getComputedStyle: () => ({ transform: "none" }),
+    getSelection: () => "",
+    Event: class { constructor(type) { this.type = type; } },
+  };
+  return doc;
+}
+function texteDe(el) { return el.textContent; }
+
+// Composants : dock, utilitaire, panneau, rangee, fiche, segmente.
+const doc = fauxDocument();
+let ongletChoisi = null;
+const dock = Composants.dock({
+  document: doc, actif: "droite",
+  onglets: [
+    { key: "gauche", label: "Gauche", icon: "apercu" },
+    { key: "droite", label: "Droite", icon: "revision", badge: 3 },
+    { key: "vide", label: "Vide", icon: "cartes", badge: 0 },
+  ],
+  onChange: (key) => { ongletChoisi = key; },
+});
+ok(dock.querySelectorAll(".omc-onglet").length === 3, "dock 3 onglets");
+ok(dock.querySelectorAll(".omc-onglet-actif").length === 1, "dock actif unique");
+ok(dock.querySelectorAll(".omc-badge").length === 1, "badge masque a zero");
+dock.querySelectorAll(".omc-onglet")[0].click();
+ok(ongletChoisi === "gauche", "dock onChange");
+
+let filtresOuverts = 0;
+let resets = 0;
+const utilitaire = Composants.rangeeUtilitaire({
+  document: doc,
+  filtres: { ouvert: true, badge: 2, resetActif: true,
+    onToggle: () => { filtresOuverts++; },
+    onReset: () => { resets++; } },
+  git: { onClick: () => {} },
+  fermer: { onClick: () => {}, label: "Fermer la vue" },
+});
+ok(utilitaire.querySelector(".omc-btn-filtres")
+  .getAttribute("aria-expanded") === "true", "filtres aria-expanded");
+ok(utilitaire.querySelectorAll(".omc-pilule-btn").length === 2, "pilule Git X");
+ok(utilitaire.querySelector(".omc-pilule-separateur") !== null, "separateur Git X");
+utilitaire.querySelector(".omc-btn-filtres").click();
+utilitaire.querySelector(".omc-btn-reinit").click();
+ok(filtresOuverts === 1 && resets === 1, "utilitaire actions");
+const utilitaireSansFiltres = Composants.rangeeUtilitaire({
+  document: doc, filtres: null,
+  git: { onClick: () => {} }, fermer: { onClick: () => {} },
+});
+ok(utilitaireSansFiltres.querySelector(".omc-btn-filtres") === null,
+  "vue sans filtres, Git X reste");
+
+let bascule = null;
+const panneau = Composants.panneauFiltres({
+  document: doc,
+  recherche: { valeur: "abc", placeholder: "Chercher", onInput: () => {} },
+  compte: "2 sur 5 éléments",
+  familles: [{ key: "couleur", label: "Couleur",
+    valeurs: [
+      { valeur: "rouge", label: "Rouge", compte: 2, actif: true },
+      { valeur: "vert", label: "Vert", compte: 0, actif: false },
+    ],
+    onToggle: (key, valeur) => { bascule = key + ":" + valeur; } }],
+  actions: [{ label: "Réinitialiser", icone: "reinitialiser", onClick: () => {} }],
+  onFermer: () => {},
+});
+ok(panneau.querySelectorAll(".omc-chip").length === 2, "panneau chips");
+ok(panneau.querySelector(".omc-chip-zero") !== null, "chip zero visible");
+ok(texteDe(panneau).includes("2 sur 5"), "panneau compte resultant");
+panneau.querySelectorAll(".omc-chip")[1].click();
+ok(bascule === "couleur:vert", "panneau bascule famille");
+
+let segmentChoisi = null;
+const segmente = Composants.segmente({
+  document: doc, actif: "b", gardeFocus: true,
+  choix: [{ key: "a", label: "Alpha" }, { key: "b", label: "Bêta", badge: 2 }],
+  onChange: (key) => { segmentChoisi = key; },
+});
+ok(segmente.style["--omc-seg-n"] === "2", "segmente nombre");
+ok(segmente.style["--omc-seg-i"] === "1", "segmente index actif");
+const boutonSegment = segmente.querySelectorAll(".omc-segment")[0];
+ok(boutonSegment.fire("pointerdown").defaultPrevented === true,
+  "segmente garde focus pointerdown");
+ok(boutonSegment.fire("mousedown").defaultPrevented === true,
+  "segmente garde focus mousedown");
+boutonSegment.click();
+ok(segmentChoisi === "a" && segmente.style["--omc-seg-i"] === "0",
+  "segmente bascule et pastille glisse");
+
+const rangee = Composants.rangeeListe({
+  document: doc, sur: "Référence 12",
+  titre: "Un titre très long qui doit rester complet et passer à la ligne",
+  sous: "Sous-titre complet", meta: "Collection, tome 2",
+  pastilles: [{ label: "En cours", variante: "accent" }],
+  position: "3 sur 12", onClick: () => {},
+});
+ok(texteDe(rangee).includes("rester complet"), "rangee titre complet");
+ok(texteDe(rangee).includes("3 sur 12"), "rangee position");
+
+const ficheEl = Composants.fiche({
+  document: doc, sur: "Référence 12", titre: "Titre de fiche complet",
+  pastille: { label: "À réviser", variante: "accent2" },
+  onFermer: () => {},
+  segments: { actif: "face",
+    choix: [{ key: "face", label: "Face" },
+      { key: "questions", label: "Questions", badge: 4 }],
+    onChange: () => {} },
+  actions: Composants.barreActions({
+    document: doc,
+    precedent: { onClick: () => {}, disabled: true },
+    action: { label: "Approuver", icone: "check", onClick: () => {} },
+    suivant: { onClick: () => {} },
+    position: "1 sur 9",
+  }),
+});
+ok(ficheEl.scroll !== undefined, "fiche zone defilement exposee");
+ok(ficheEl.querySelector(".omc-segmente") !== null, "fiche segmente");
+ok(ficheEl.querySelector(".omc-barre-actions") !== null, "fiche barre actions");
+ok(ficheEl.querySelectorAll(".omc-segment")[1]
+  .getAttribute("aria-selected") === "false", "fiche segment aria");
+
+// Chat : semantique Entrée pure, garde focus, envoi, brouillon.
+ok(Chat.decisionEntree({ value: "abc", selectionStart: 3,
+  selectionEnd: 3, mode: "envoi" }) === "envoi", "Entree envoie");
+ok(Chat.decisionEntree({ value: "commentaire", selectionStart: 11,
+  selectionEnd: 11, mode: "citation" }) === "saut",
+  "citation Entree separe");
+ok(Chat.decisionEntree({ value: "commentaire\ntexte cite\n",
+  selectionStart: 23, selectionEnd: 23, mode: "citation" }) === "envoi",
+  "citation double Entree envoie");
+ok(Chat.decisionEntree({ value: "une ligne\n\n",
+  selectionStart: 11, selectionEnd: 11, mode: "citation" }) === "envoi",
+  "citation ligne vide finale envoie");
+ok(Chat.decisionEntree({ value: "abc", selectionStart: 3,
+  selectionEnd: 3, mode: "envoi", shiftKey: true }) === "saut",
+  "Maj Entree saut");
+ok(Chat.decisionEntree({ value: "abc", selectionStart: 3,
+  selectionEnd: 3, mode: "envoi", isComposing: true }) === "saut",
+  "IME jamais envoi");
+ok(Chat.decisionEntree({ value: "abc", selectionStart: 3,
+  selectionEnd: 3, mode: "envoi", defaultPrevented: true }) === "ignore",
+  "autocomplete ouvert, chat ne fait rien");
+ok(Chat.calculerLevee({ iframeTop: 0, basVisible: 546 }, 856) === 318,
+  "levee clavier calculee");
+ok(Chat.calculerLevee({ iframeTop: 0, basVisible: 874 }, 856) === 0,
+  "levee zero webview retreci");
+ok(Chat.calculerLevee(null, 856) === null, "levee sans geometrie");
+
+const docChat = fauxDocument();
+const envois = [];
+const barreChat = Chat.createBarreChat({
+  document: docChat,
+  destinations: [
+    { key: "notes", label: "Notes", placeholder: "Écris ta note" },
+    { key: "citations", label: "Citations", mode: "citation",
+      placeholder: "Écris ta citation" },
+  ],
+  onSend: async (texte, destination) => {
+    envois.push(destination + ":" + texte);
+    return { ok: true, message: "Ajouté.", annulable: true };
+  },
+  onAnnuler: () => {},
+});
+ok(barreChat.champ.placeholder === "Écris ta note", "chat placeholder");
+ok(barreChat.envoyer.disabled === true, "chat envoi desactive vide");
+ok(barreChat.envoyer.fire("pointerdown").defaultPrevented === true,
+  "fleche garde focus pointerdown");
+ok(barreChat.envoyer.fire("mousedown").defaultPrevented === true,
+  "fleche garde focus mousedown");
+barreChat.champ.value = "Bonjour le monde";
+barreChat.champ.fire("input");
+ok(barreChat.envoyer.disabled === false, "chat envoi actif avec texte");
+barreChat.majDestination("citations");
+ok(barreChat.champ.placeholder === "Écris ta citation",
+  "placeholder suit destination");
+ok(barreChat.champ.getAttribute("enterkeyhint") === "enter",
+  "enterkeyhint citation");
+barreChat.champ.selectionStart = barreChat.champ.value.length;
+barreChat.champ.selectionEnd = barreChat.champ.value.length;
+barreChat.champ.fire("keydown", { key: "Enter" });
+ok(envois.length === 0, "citation Entree simple n'envoie pas");
+
+async function testsChatAsync() {
+  barreChat.champ.value = "commentaire\ntexte cite\n";
+  barreChat.champ.fire("input");
+  barreChat.champ.selectionStart = barreChat.champ.value.length;
+  barreChat.champ.selectionEnd = barreChat.champ.value.length;
+  barreChat.champ.fire("keydown", { key: "Enter" });
+  await new Promise((r) => setImmediate(r));
+  ok(envois.length === 1 && envois[0].startsWith("citations:"),
+    "double Entree envoie en citation");
+  ok(barreChat.champ.value === "", "champ vide apres envoi reussi");
+
+  const docEchec = fauxDocument();
+  const barreEchec = Chat.createBarreChat({
+    document: docEchec, placeholder: "Écris",
+    onSend: async () => ({ ok: false, message: "Conflit, brouillon gardé." }),
+  });
+  barreEchec.champ.value = "brouillon precieux";
+  barreEchec.champ.fire("input");
+  barreEchec.envoyer.click();
+  await new Promise((r) => setImmediate(r));
+  ok(barreEchec.champ.value === "brouillon precieux",
+    "brouillon conserve si envoi echoue");
+  ok(texteDe(barreEchec).includes("brouillon gardé"),
+    "statut erreur affiche");
+}
+
+// Autocomplete : declencheurs, classement, insertion, focus.
+ok(Autocomplete.declencheurLien("voir [[réu", 10).requete === "réu",
+  "declencheur crochets");
+ok(Autocomplete.declencheurLien("voir @réu", 9).type === "@",
+  "declencheur arobase");
+ok(Autocomplete.declencheurLien("courriel@exemple", 16) === null,
+  "arobase courriel ne declenche pas");
+ok(Autocomplete.normaliserRecherche("Réunion Œuvre") === "reunion oeuvre",
+  "normalisation accents");
+const classees = Autocomplete.classerSuggestions([
+  { type: "Livre", cible: "Budget", titre: "Budget", bonus: 0 },
+  { type: "Thème", cible: "Réunion", titre: "Réunion", bonus: 3 },
+], "reunion");
+ok(classees[0].cible === "Réunion", "classement exact sans accents");
+
+const docAuto = fauxDocument();
+const conteneur = docAuto.createElement("div");
+const champAuto = docAuto.createElement("textarea");
+conteneur.appendChild(champAuto);
+const auto = Autocomplete.installerAutocomplete({
+  champ: champAuto, conteneur,
+  suggestions: () => [
+    { type: "Thème", cible: "Réunion", titre: "Réunion", bonus: 3 },
+    { type: "Livre", cible: "Budget biscuits", titre: "Budget biscuits" },
+  ],
+  onCreer: async (nom) => nom,
+});
+champAuto.value = "voir [[réu";
+champAuto.selectionStart = champAuto.value.length;
+champAuto.fire("input");
+ok(auto.panneau.hidden === false, "autocomplete panneau ouvert");
+ok(auto.panneau.innerHTML.includes("Réunion"),
+  "autocomplete choix rendus");
+ok(auto.panneau.innerHTML.includes("omc-autocomplete-choix"),
+  "autocomplete classe choix");
+champAuto.fire("keydown", { key: "Enter" });
+ok(champAuto.value === "voir [[Réunion]] ",
+  "autocomplete insertion wikilien exact");
+
+// Ecriture : frontmatter chirurgical, sections, gardes.
+const note = "---\ntitre: Exemple\nstatut: a_reviser\ntags:\n  - un\n" +
+  "  - deux\nnote_libre: \"valeur: avec deux-points\"\n---\n\n" +
+  "## Impressions\n\nPremier paragraphe.\n\n## Citations\n\n> Texte.\n";
+ok(Ecriture.appliquerEditionFrontmatter(note, { statut: "a_reviser" }) === note,
+  "frontmatter sans changement identique");
+const noteEditee = Ecriture.appliquerEditionFrontmatter(note,
+  { statut: "approuvee", tags: ["un", "trois"], nouveau: 4 });
+ok(noteEditee.includes("statut: approuvee"), "champ modifie");
+ok(noteEditee.includes("  - trois"), "liste reecrite en bloc");
+ok(noteEditee.includes("nouveau: 4"), "champ ajoute avant fermeture");
+ok(noteEditee.includes('note_libre: "valeur: avec deux-points"'),
+  "ligne voisine intacte octet pour octet");
+ok(noteEditee.endsWith("## Citations\n\n> Texte.\n"), "corps intact");
+let ambigu = false;
+try {
+  Ecriture.appliquerEditionFrontmatter(
+    "---\na: 1\na: 2\n---\ncorps\n", { a: 3 });
+} catch (e) { ambigu = true; }
+ok(ambigu, "cle en double refusee");
+ok(Ecriture.valeurChamp(note, "tags").join() === "un,deux",
+  "valeur liste lue");
+let conflitChamp = false;
+try {
+  Ecriture.editerChampGarde(note, "statut", "approuvee", "autre");
+} catch (e) { conflitChamp = e.code === "conflit"; }
+ok(conflitChamp, "garde instantane champ");
+
+ok(Ecriture.blocAjout("texte exact", true) === "> texte exact",
+  "citation une ligne bloc direct");
+ok(Ecriture.blocAjout("mon commentaire\ntexte exact", true) ===
+  "mon commentaire\n> texte exact", "citation commentaire plain puis bloc");
+const ajout = Ecriture.ajouterASection(note, "Impressions",
+  "Deuxieme paragraphe.", { instantane: "Premier paragraphe." });
+ok(ajout.contenu.includes("Premier paragraphe.\n\nDeuxieme paragraphe."),
+  "ajout fin de section");
+ok(ajout.contenu.includes("## Citations"), "section suivante intacte");
+const annule = Ecriture.retirerBlocExact(ajout.contenu,
+  "Impressions", ajout.bloc);
+ok(!annule.includes("Deuxieme"), "annulation bloc exact");
+let conflitSection = false;
+try {
+  Ecriture.ajouterASection(note, "Impressions", "x",
+    { instantane: "pas le bon instantane" });
+} catch (e) { conflitSection = e.code === "conflit"; }
+ok(conflitSection, "garde instantane section");
+const creee = Ecriture.ajouterASection(note, "Nouvelle", "Contenu.", {});
+ok(creee.creee && creee.contenu.includes("## Nouvelle"),
+  "section absente creee");
+
+async function testsEcritureAsync() {
+  const empreinte = await Ecriture.sha256Hex("abc");
+  ok(empreinte ===
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    "sha256 connu");
+  let ecrit = null;
+  const okEcriture = await Ecriture.ecrireSiInchange({
+    lire: async () => "base", baseContent: "base",
+    newContent: "nouveau", ecrire: async (c) => { ecrit = c; },
+  });
+  ok(okEcriture.ok && ecrit === "nouveau", "ecriture gardee empreinte ok");
+  ecrit = null;
+  const conflit = await Ecriture.ecrireSiInchange({
+    lire: async () => "change entre temps", baseContent: "base",
+    newContent: "nouveau", ecrire: async (c) => { ecrit = c; },
+  });
+  ok(!conflit.ok && conflit.raison === "conflit" && ecrit === null &&
+    conflit.brouillon === "nouveau", "conflit empreinte, rien ecrit");
+  const absent = await Ecriture.ecrireSiInchange({
+    lire: async () => null, baseContent: "base",
+    newContent: "nouveau", ecrire: async () => {},
+  });
+  ok(!absent.ok && absent.raison === "absent", "fichier absent refuse");
+}
+
+// Chrome d'interface, geste complet : tap vide, scroll, panneau.
+function fauxRootGeste() {
+  const listeners = {};
+  return {
+    scrollTop: 0, ownerDocument: { defaultView: { getSelection: () => "" } },
+    addEventListener: (type, fn) => {
+      (listeners[type] = listeners[type] || []).push(fn);
+    },
+    removeEventListener: () => {},
+    fire: (type, event) => {
+      for (const fn of (listeners[type] || []).slice()) fn(event || {});
+    },
+  };
+}
+const rootGeste = fauxRootGeste();
+const shellGeste = { classes: new Set(),
+  classList: { toggle: (nom, force) =>
+    force ? shellGeste.classes.add(nom) : shellGeste.classes.delete(nom) } };
+let panneauOuvert = false;
+let panneauFermeParTap = 0;
+const chromeGeste = Chrome.createInterfaceChrome({
+  root: rootGeste, shell: () => shellGeste, hiddenClass: "masque",
+  isPanelOpen: () => panneauOuvert,
+  onTapOutsidePanel: () => { panneauOuvert = false; panneauFermeParTap++; },
+});
+const vide = { closest: () => null };
+rootGeste.fire("pointerdown",
+  { pointerId: 1, clientX: 100, clientY: 100, target: vide });
+rootGeste.fire("pointerup",
+  { pointerId: 1, clientX: 100, clientY: 100, target: vide });
+ok(!chromeGeste.isVisible(), "tap vide pointer bascule");
+rootGeste.fire("click", { target: vide });
+ok(!chromeGeste.isVisible(), "click apres geste pas en double");
+rootGeste.fire("pointerdown",
+  { pointerId: 2, clientX: 100, clientY: 300, target: vide });
+rootGeste.fire("pointermove",
+  { pointerId: 2, clientX: 100, clientY: 260, target: vide });
+rootGeste.fire("pointerup",
+  { pointerId: 2, clientX: 100, clientY: 260, target: vide });
+ok(!chromeGeste.isVisible(), "defilement au doigt masque, pas de bascule");
+chromeGeste.show();
+panneauOuvert = true;
+rootGeste.fire("pointerdown",
+  { pointerId: 3, clientX: 50, clientY: 50, target: vide });
+rootGeste.fire("pointerup",
+  { pointerId: 3, clientX: 50, clientY: 50, target: vide });
+ok(panneauFermeParTap === 1 && chromeGeste.isVisible(),
+  "tap dehors ferme panneau sans basculer");
+chromeGeste.destroy();
+
+// Geometrie : planchers Dynamic Island, mesures bornees.
+const geo = Chrome.geometrieHaut({ zoneSure: 0, basEntete: 0 });
+ok(geo.zoneSure === 59 && geo.basEntete === 112 && geo.hautEntete === 62,
+  "planchers zone sure et entete");
+ok(geo.reserveContenu === 68 && geo.slidersHaut === 120,
+  "contenu y68 sliders y120");
+ok(geo.margeCoin === 18 && geo.utilitaireBas === 92, "dock 18 utilitaire 92");
+ok(Chrome.geometrieHaut({ zoneSure: 500 }).zoneSure === 90,
+  "mesure aberrante bornee");
+
+// CSS commun : palettes, geometrie, zero degrade, aucun
+// points de suspension, titres jamais tronques.
+const fs = require("fs");
+const path = require("path");
+const css = fs.readFileSync(path.join(__dirname, "..", "commun.css"), "utf8");
+ok(!css.toLowerCase().includes("gradient"), "css zero degrade");
+ok(!css.includes("text-overflow"), "css aucune troncature");
+ok(!css.includes("…"), "css aucun points de suspension");
+ok(css.includes('data-omc-palette="lectures"') &&
+  css.includes("#45d6d0") && css.includes("#e58aa8"),
+  "palette lectures bordeaux turquoise");
+ok(css.includes('data-omc-palette="cartes"') &&
+  css.includes("#f07d1a") && css.includes("#2e7d4f"),
+  "palette cartes orange vert foret");
+ok(css.includes("--omc-marge-coin: 18px"), "marge de coin 18");
+ok(css.includes("bottom: 92px"), "rangee utilitaire bottom 92");
+ok(css.includes("prefers-reduced-motion") &&
+  css.includes("prefers-reduced-transparency"), "reductions respectees");
+for (const fichier of ["composants.js", "chat.js", "autocomplete.js",
+    "ecriture.js", "chrome-natif.js", "icones.js", "filtres.js"]) {
+  const source = fs.readFileSync(path.join(__dirname, "..", fichier), "utf8");
+  ok(source.includes("/* __EXPORTS_PARTAGES__ */"),
+    "marqueur export unique " + fichier);
+  ok(!source.includes("—"), "aucun tiret cadratin " + fichier);
+}
+
+(async () => {
+  await testsChatAsync();
+  await testsEcritureAsync();
+  console.log("OK", checks, "checks");
+})().catch((erreur) => {
+  console.error(erreur);
+  process.exit(1);
+});

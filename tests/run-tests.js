@@ -83,6 +83,26 @@ root.fire("click", { target: cibleVide });
 ok(chrome.isVisible(), "fiche ouverte, pas de bascule");
 chrome.destroy();
 
+// Scroll lu sur le conteneur reel quand root ne defile pas,
+// shell fixe plein ecran de Card Maker.
+const rootFixe = fauxRoot();
+let positionShell = 0;
+const chromeShell = Chrome.createInterfaceChrome({
+  root: rootFixe,
+  shell: () => shell,
+  hiddenClass: "masque",
+  scrollTop: () => positionShell,
+});
+positionShell = 240;
+rootFixe.fire("scroll", { target: { closest: () => null } });
+ok(!chromeShell.isVisible(), "scroll du shell masque, root fixe");
+chromeShell.show();
+chromeShell.ignoreScroll(400);
+positionShell = 900;
+rootFixe.fire("scroll", { target: { closest: () => null } });
+ok(chromeShell.isVisible(), "ignoreScroll couvre le shell");
+chromeShell.destroy();
+
 // Chrome natif : hideNavigation feature-detecte, restauration.
 let cache = 0;
 let restaure = 0;
@@ -670,6 +690,34 @@ ok(css.includes("--omc-marge-coin: 18px"), "marge de coin 18");
 ok(css.includes("bottom: 92px"), "rangee utilitaire bottom 92");
 ok(css.includes("prefers-reduced-motion") &&
   css.includes("prefers-reduced-transparency"), "reductions respectees");
+// Centrage boutons, 31 dec. 2026 : le reset hote ne pose plus
+// d'alignement en inherit, sa specificite (0,1,1) battait les
+// classes composants (0,1,0) et decentrait les labels.
+ok(!css.includes("text-align: inherit") &&
+  !css.includes("justify-content: inherit"),
+  "reset hote sans alignement inherit");
+ok(css.includes("height: auto;") && css.includes("white-space: normal;"),
+  "reset hote hauteur et nowrap conserves");
+for (const selecteur of [".omc-btn {", ".omc-onglet {", ".omc-segment {",
+    ".omc-chip {", ".omc-pilule-btn {"]) {
+  const bloc = css.slice(css.indexOf(selecteur),
+    css.indexOf("}", css.indexOf(selecteur)));
+  ok(bloc.includes("justify-content: center") &&
+    bloc.includes("text-align: center"),
+    "bouton centre " + selecteur);
+}
+const blocRangee = css.slice(css.indexOf("\n.omc-rangee {"),
+  css.indexOf("}", css.indexOf("\n.omc-rangee {")));
+ok(blocRangee.includes("text-align: left"), "rangee a gauche");
+const blocPastille = css.slice(css.indexOf(".omc-pastille {"),
+  css.indexOf("}", css.indexOf(".omc-pastille {")));
+ok(blocPastille.includes("flex: 0 0 auto") &&
+  blocPastille.includes("overflow-wrap: break-word") &&
+  !blocPastille.includes("overflow-wrap: anywhere"),
+  "pastille jamais ecrasee lettre par lettre");
+ok(css.includes(".omc-fiche-tete .omc-pastille") &&
+  css.includes("white-space: nowrap"),
+  "pastille fiche sur une ligne");
 for (const fichier of ["composants.js", "chat.js", "autocomplete.js",
     "ecriture.js", "chrome-natif.js", "icones.js", "filtres.js"]) {
   const source = fs.readFileSync(path.join(__dirname, "..", fichier), "utf8");

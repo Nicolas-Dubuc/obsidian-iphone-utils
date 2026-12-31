@@ -195,7 +195,7 @@ const HoteIframePartage = (() => {
   }
 
   /* Hote cote parent. options : conteneur, documentIframe,
-     titre, prefixe, classes {vue, cadre, feuille, actif},
+     titre, prefixe, palette, classes {vue, cadre, feuille, actif},
      etatInterfaceInitial, etatPourIframe(), surIntention(nom,
      payload, hote), surEtatInterface(etat), avantDocument(),
      apresDocument(), navigationNativeMasquee(),
@@ -399,8 +399,16 @@ const HoteIframePartage = (() => {
       if (!conteneur) return null;
       detruit = false;
       if (typeof conteneur.empty === "function") conteneur.empty();
-      const classesVue = ["omc-vue-hote", classes.vue]
+      /* Classe omc et palette sur le conteneur parent, comme
+         l'explorateur : les variables --omc-* de la palette
+         vivent sur .omc[data-omc-palette], le fond et le cadre
+         du parent les lisent, pas seulement l'iframe. */
+      const classesVue = ["omc", "omc-vue-hote", classes.vue]
         .filter(Boolean).join(" ");
+      if (opts.palette && typeof conteneur.setAttribute ===
+          "function") {
+        conteneur.setAttribute("data-omc-palette", opts.palette);
+      }
       if (typeof conteneur.addClass === "function") {
         for (const nom of classesVue.split(" ")) conteneur.addClass(nom);
       } else if (conteneur.classList) {
@@ -469,6 +477,18 @@ const HoteIframePartage = (() => {
         doc.body.classList.remove(classes.actif);
       }
       if (doc && doc.body) doc.body.classList.remove("omc-actif");
+      if (doc && doc.body) {
+        doc.body.classList.remove("omc-panneau-ouvert");
+      }
+      if (conteneur && conteneur.classList) {
+        conteneur.classList.remove("omc");
+        conteneur.classList.remove("omc-vue-hote");
+        if (classes.vue) conteneur.classList.remove(classes.vue);
+      }
+      if (conteneur &&
+          typeof conteneur.removeAttribute === "function") {
+        conteneur.removeAttribute("data-omc-palette");
+      }
       if (conteneur && typeof conteneur.empty === "function") {
         conteneur.empty();
       } else if (conteneur) {

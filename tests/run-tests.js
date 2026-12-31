@@ -757,6 +757,25 @@ ok(blocPastille.includes("flex: 0 0 auto") &&
   blocPastille.includes("overflow-wrap: break-word") &&
   !blocPastille.includes("overflow-wrap: anywhere"),
   "pastille jamais ecrasee lettre par lettre");
+// Rognage haut iframe, 31 dec. 2026 : overflow visible sur
+// toute la chaine feuille, contenu et vue, comme l'explorateur,
+// sinon Obsidian rogne la tete de fiche et le X.
+for (const selecteur of [".workspace-leaf.omc-feuille,",
+    ".workspace-leaf.omc-feuille .workspace-leaf-content,",
+    ".workspace-leaf.omc-feuille .view-content {"]) {
+  ok(css.includes(selecteur), "chaine hote " + selecteur);
+}
+const blocChaine = css.slice(css.indexOf(
+  ".workspace-leaf.omc-feuille,\n.workspace-leaf.omc-feuille " +
+  ".workspace-leaf-content,\n.workspace-leaf.omc-feuille " +
+  ".view-content {\n  overflow: visible;"));
+ok(blocChaine.startsWith(".workspace-leaf.omc-feuille,"),
+  "overflow visible chaine feuille contenu vue");
+ok(css.includes(".omc-vue-hote {") &&
+  css.slice(css.indexOf(".omc-vue-hote {"),
+    css.indexOf("}", css.indexOf(".omc-vue-hote {")))
+    .includes("overflow: visible"),
+  "overflow visible vue hote");
 ok(css.includes(".omc-fiche-tete .omc-pastille") &&
   css.includes("white-space: nowrap"),
   "pastille fiche sur une ligne");
@@ -899,7 +918,7 @@ async function testsHoteIframe() {
   const intentions = [];
   const hote = Hote.creerHoteIframe({ conteneur,
     documentIframe: "<html>synthetique</html>", titre: "Test",
-    prefixe: "test",
+    prefixe: "test", palette: "cartes",
     classes: { vue: "vue-test", cadre: "cadre-test",
       feuille: "feuille-test", actif: "actif-test" },
     etatInterfaceInitial: { editing: false },
@@ -915,7 +934,9 @@ async function testsHoteIframe() {
     iframe.attrs.title === "Test" &&
     iframe.classList.contains("omc-cadre") &&
     iframe.classList.contains("cadre-test") &&
+    conteneur.classList.contains("omc") &&
     conteneur.classList.contains("omc-vue-hote") &&
+    conteneur.attrs["data-omc-palette"] === "cartes" &&
     feuille.classList.contains("omc-feuille") &&
     iframe.srcdoc.includes("synthetique"),
     "hote iframe srcdoc sandbox et classes");
@@ -952,6 +973,7 @@ async function testsHoteIframe() {
   ok(hote.iframe === null && rafEnAttente.size === 0 &&
     !ecouteursWin.message && !ecouteursWin.resize &&
     !feuille.classList.contains("omc-feuille") &&
+    !conteneur.classList.contains("omc") &&
     conteneur.children.length === 0,
     "hote detruit nettoie ecouteurs sondage et cadre");
 }

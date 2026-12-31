@@ -482,6 +482,41 @@ champAuto.fire("keydown", { key: "Enter" });
 ok(champAuto.value === "voir [[Réunion]] ",
   "autocomplete insertion wikilien exact");
 
+// Sources par declencheur : [[ cartes, @ icones en jeton.
+const docAuto2 = fauxDocument();
+const conteneur2 = docAuto2.createElement("div");
+const champAuto2 = docAuto2.createElement("textarea");
+conteneur2.appendChild(champAuto2);
+const auto2 = Autocomplete.installerAutocomplete({
+  champ: champAuto2, conteneur: conteneur2,
+  suggestionsPour: (type) => type === "@"
+    ? [{ type: "Icône", cible: "[icône éclair]", titre: "Éclair",
+        apercuHtml: "<svg></svg>" }]
+    : [{ type: "Carte", cible: "Cartes/A-01", titre: "Carte test" }],
+  insertionPour: (suggestion, declencheur) =>
+    declencheur.type === "@" ? suggestion.cible
+      : "[[" + suggestion.cible + "]]",
+  onCreerPour: (type, nom) => type === "@"
+    ? Promise.resolve({ cible: "[icône " + nom + "]", titre: nom })
+    : null,
+  labelsPour: (type) => type === "@"
+    ? { creerAvecTexte: (t) => "Créer l'icône « " + t + " »" } : null,
+});
+champAuto2.value = "gain @ecl";
+champAuto2.selectionStart = champAuto2.value.length;
+champAuto2.fire("input");
+ok(auto2.panneau.innerHTML.includes("omc-autocomplete-apercu"),
+  "autocomplete apercu icone rendu");
+champAuto2.fire("keydown", { key: "Enter" });
+ok(champAuto2.value === "gain [icône éclair] ",
+  "autocomplete @ insere le jeton, pas un wikilien");
+champAuto2.value = "voir [[car";
+champAuto2.selectionStart = champAuto2.value.length;
+champAuto2.fire("input");
+champAuto2.fire("keydown", { key: "Enter" });
+ok(champAuto2.value === "voir [[Cartes/A-01]] ",
+  "autocomplete [[ reste wikilien carte");
+
 // Ecriture : frontmatter chirurgical, sections, gardes.
 const note = "---\ntitre: Exemple\nstatut: a_reviser\ntags:\n  - un\n" +
   "  - deux\nnote_libre: \"valeur: avec deux-points\"\n---\n\n" +

@@ -403,6 +403,47 @@ ok(Chat.calculerLevee({ iframeTop: 0, basVisible: 874 }, 856) === 0,
   "levee zero webview retreci");
 ok(Chat.calculerLevee(null, 856) === null, "levee sans geometrie");
 
+// Anticipation clavier : defaut iframe, transform au focus.
+// DOM direct anticipation false, aucun transform au focus, a
+// la geometrie ni au blur, callbacks toujours appeles, aucun
+// apprentissage, sinon double compte avec le viewport retreci.
+const docAnticipation = fauxDocument();
+const barreAnticipation = Chat.createBarreChat({
+  document: docAnticipation, placeholder: "Écris",
+  clavier: { hauteurApprise: 328 },
+  onSend: async () => ({ ok: true }),
+});
+barreAnticipation.champ.fire("focus");
+ok(Boolean(barreAnticipation.style.transform) &&
+  barreAnticipation.style.transform.includes("translateY(-"),
+  "anticipation par defaut monte au focus, vu " +
+  barreAnticipation.style.transform);
+let focusDirect = 0;
+let blurDirect = 0;
+let apprisDirect = 0;
+const docDirect = fauxDocument();
+const barreDirecte = Chat.createBarreChat({
+  document: docDirect, placeholder: "Écris",
+  clavier: { anticipation: false, hauteurApprise: 328,
+    onHauteurApprise: () => { apprisDirect++; },
+    onFocus: () => { focusDirect++; },
+    onBlur: () => { blurDirect++; } },
+  onSend: async () => ({ ok: true }),
+});
+barreDirecte.champ.fire("focus");
+ok(!barreDirecte.style.transform,
+  "DOM direct aucun transform au focus");
+barreDirecte.surGeometrie({ iframeH: 546, iframeTop: 0,
+  basVisible: 546 });
+ok(!barreDirecte.style.transform,
+  "DOM direct surGeometrie ne deplace pas");
+barreDirecte.champ.fire("blur");
+ok(!barreDirecte.style.transform,
+  "DOM direct aucun transform au blur");
+ok(focusDirect === 1 && blurDirect === 1,
+  "DOM direct onFocus et onBlur appeles");
+ok(apprisDirect === 0, "DOM direct aucun apprentissage");
+
 const docChat = fauxDocument();
 const envois = [];
 const barreChat = Chat.createBarreChat({

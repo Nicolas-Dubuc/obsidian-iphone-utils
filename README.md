@@ -29,7 +29,7 @@ Ordre de concaténation au build, les dépendances d'abord :
   multi-choix OU dans une famille, ET entre familles,
   recherche sans accents ni casse par mots. Le compte affiché
   sur un chip égale le compte résultant si on bascule ce chip.
-- `chrome-natif.js` (429 lignes) : chrome natif Obsidian 1.16
+- `chrome-natif.js` (435 lignes) : chrome natif Obsidian 1.16
   en meilleur effort (hideNavigation feature-détecté, deux
   frames, reprises bornées 250, 600, 1200 ms, plafond
   anti-boucle, restauration), chrome d'interface au geste
@@ -37,6 +37,17 @@ Ordre de concaténation au build, les dépendances d'abord :
   sélection, panneau fermé au tap dehors), géométrie du haut
   avec planchers Dynamic Island. Aucun contrôle essentiel ne
   dépend du masquage, aucun contrôle essentiel en zone native.
+- `hote-iframe.js` (504 lignes) : hôte iframe et pont
+  postMessage entre le parent Obsidian et l'interface, le
+  mécanisme qui supprime le flash du chrome natif au toucher
+  et isole le CSS hôte. Côté parent : iframe srcdoc sandbox
+  allow-scripts, décalage haut mesuré, géométries haut et
+  clavier, sondage clavier borné, intentions typées répondues
+  par identifiant, nettoyage à la fermeture. Côté iframe :
+  intentions avec repli borné, état d'interface signalé, état
+  et géométries reçus. Préfixe de protocole, titre, classes,
+  document et gestionnaires en options, aucun vocabulaire
+  métier. Calculs de géométrie purs testables en Node.
 - `composants.js` (517 lignes) : dock onglets pilule verre
   bottom 18, rangée utilitaire Filtres à gauche et pilule Git
   et X à droite bottom 92, panneau filtres chips vers le
@@ -45,7 +56,7 @@ Ordre de concaténation au build, les dépendances d'abord :
   pastilles et badges, garde anti-vol de focus. Contenu en
   options, document en option pour l'iframe comme pour la vue
   directe.
-- `chat.js` (416 lignes) : barre chat au pouce pleine largeur
+- `chat.js` (431 lignes) : barre chat au pouce pleine largeur
   en bas de fiche, segmenté de destinations ou question,
   garde focus sur le segmenté et la flèche d'envoi, sémantique
   Entrée et double Entrée en mode citation, brouillon conservé
@@ -53,7 +64,7 @@ Ordre de concaténation au build, les dépendances d'abord :
   apprise et levée exacte depuis la géométrie du parent,
   composition avec le X natif du clavier par les classes de
   `commun.css`.
-- `autocomplete.js` (262 lignes) : autocomplete wikiliens
+- `autocomplete.js` (298 lignes) : autocomplete wikiliens
   `[[` et `@`, recherche sans accents, classement, insertion
   exacte, panneau qui ne vole jamais le focus, Entrée choisit
   sans envoyer, création d'une nouvelle cible dès le
@@ -64,12 +75,20 @@ Ordre de concaténation au build, les dépendances d'abord :
   section, annulation du bloc exact, gardes anti-écrasement
   par instantané et par empreinte SHA-256, brouillon conservé
   en conflit.
-- `commun.css` (617 lignes) : styles `omc-` de tous les
+- `commun.css` (782 lignes) : styles `omc-` de tous les
   composants, palette en variables `--omc-*`, deux préréglages
   `data-omc-palette="lectures"` (anthracite, bordeaux,
   turquoise) et `data-omc-palette="cartes"` (anthracite,
   orange, vert forêt), zéro dégradé, titres complets jamais
   tronqués, mouvement et transparence réduits respectés.
+
+- `bundle_iframe.py` : helper de build générique, vendoré
+  dans `scripts/` du plugin par le même script de
+  synchronisation. Sections par marqueurs exactement une
+  fois, retrait des exports partagés, échappements script et
+  style, assemblage du document iframe, interdits de contenu
+  en option. Le plugin garde ses fichiers, son ordre et ses
+  sections.
 
 Chaque module JS est un IIFE qui définit une constante
 globale, avec un export Node gardé pour les tests, séparé par
@@ -83,7 +102,10 @@ redéfinir les variables `--omc-*` ou ses propres classes.
 
 Copie vendorée épinglée, jamais d'import runtime :
 
-1. Copier `sync-shared.py` dans `scripts/` du plugin.
+1. Copier `sync-shared.py` dans `scripts/` du plugin. Il
+   vendore les modules JS et CSS dans `src/shared/` et le
+   helper `bundle_iframe.py` dans `scripts/`, destinations
+   explicites, même empreinte anti-divergence.
 2. Synchroniser depuis une copie locale de ce repo :
 
 ```bash
@@ -106,13 +128,15 @@ modules et met à jour le SHA épinglé dans
 5. Ne jamais éditer `src/shared/` dans le plugin : corriger
    ici, resynchroniser, un plugin à la fois.
 
-État d'adoption au 30 déc. 2026 : Card Maker vendore déjà
-`chrome-natif.js`, `icones.js` et `filtres.js` à l'identique,
-les nouveaux modules sont prêts à vendorer. L'explorateur de
-lectures n'adopte rien encore, adoption différée après
-confirmation au doigt de l’utilisateur sur Card Maker, un plugin à
-la fois, parce que son interface actuelle est celle qui a été
-débuguée et qu'on ne la remplace pas sur simulation.
+État d'adoption au 31 déc. 2026 : Card Maker et
+l'explorateur de lectures vendorent les modules au même SHA
+épinglé. Le module `hote-iframe.js` et le helper
+`bundle_iframe.py`, extraits le 31 déc. 2026 depuis la
+migration iframe de Card Maker, sont adoptés par Card Maker
+d'abord, en 0.6.1. L'explorateur de lectures migrera sur ce
+module après confirmation au doigt de l'utilisateur sur Card
+Maker, un plugin à la fois : son hôte iframe et son pont
+locaux, prouvés au doigt, restent intacts jusque là.
 
 Patron panneau filtres à garder côté plugin : le panneau
 reste ouvert pendant les bascules de chips, la liste derrière
@@ -125,11 +149,14 @@ composant rend le panneau, le plugin garde cet état.
 - Explorateur de lectures : ses vues (constellations, époques,
   tiers, pipeline, en cours), couvertures et recherche de
   livres, micro-édition des champs du livre, questions
-  d'introspection, gabarit HTML et pont iframe. C'est du
-  contenu et des vues métier, pas des composants.
+  d'introspection et gabarit HTML. Son hôte iframe et son
+  pont locaux migreront sur `hote-iframe.js` après
+  confirmation au doigt sur Card Maker, voir adoption.
 - Card Maker : moteur de rendu de la face, formulaire selon
-  la forme, diff et approbation, chargeur d'assets du vault,
-  vues sets et aperçu. Même raison, métier propre.
+  la forme, confirmation et approbation par chip Statut,
+  chargeur d'assets du vault, vues sets et aperçu, amorce
+  iframe en configuration seulement. Même raison, métier
+  propre.
 - Les deux : vocabulaire des filtres, onglets, labels,
   actions du panneau, destinations du chat, sources de
   l'autocomplete, noms de champs et de sections. Les modules

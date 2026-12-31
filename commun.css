@@ -716,3 +716,67 @@
 .omc-autocomplete-apercu svg {
   width: 26px; height: 26px; display: block;
 }
+
+/* Hote iframe cote parent, module hote-iframe.js. Classes
+   nouvelles omc-vue-hote, omc-cadre, omc-feuille et omc-actif,
+   sans collision avec les classes locales des plugins : un
+   plugin qui resynchronise commun.css sans poser ces classes
+   ne change rien a son rendu. L'iframe remonte de tout le
+   haut mesure de la vue, l'en-tete Obsidian reste au-dessus
+   dans l'empilement, transparent, titre masque quand le
+   plugin pose sa classe actif sur body. Fond anthracite par
+   variable de palette, aucun flash blanc au chargement. */
+.workspace-leaf.omc-feuille,
+.workspace-leaf.omc-feuille .workspace-leaf-content,
+.workspace-leaf.omc-feuille .view-content {
+  padding: 0;
+  margin: 0;
+  background: var(--omc-fond, #232629);
+}
+.workspace-leaf.omc-feuille .view-header {
+  position: relative;
+  z-index: 5;
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: none;
+}
+body.omc-actif .workspace-leaf.omc-feuille .view-header-title-container,
+body.omc-actif .workspace-leaf.omc-feuille .view-header-title,
+body.omc-actif .workspace-leaf.omc-feuille .view-header-breadcrumb {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+/* Barre du bas Obsidian masquee dans la vue, interface web
+   seulement. Le natif 1.16 est hors webview : hideNavigation
+   en meilleur effort par le module chrome-natif, aucun
+   controle essentiel n'en depend. */
+body.is-phone:not(.has-native-chrome) .mobile-navbar {
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+body.is-phone:not(.has-native-chrome).omc-actif .mobile-navbar {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.omc-vue-hote {
+  position: relative;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  background: var(--omc-fond, #232629);
+}
+.omc-cadre {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(-1 * var(--omc-decalage-haut,
+    var(--decalage-haut-obsidian, 106px)));
+  display: block;
+  width: 100%;
+  height: calc(100% + var(--omc-decalage-haut,
+    var(--decalage-haut-obsidian, 106px)));
+  border: 0;
+  background: var(--omc-fond, #232629);
+}

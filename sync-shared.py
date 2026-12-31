@@ -14,9 +14,19 @@ import pathlib
 import subprocess
 import sys
 
-MODULES = ["chrome-natif.js", "icones.js", "filtres.js",
-           "composants.js", "chat.js", "autocomplete.js",
-           "ecriture.js", "commun.css"]
+# Modules JS et CSS vendorés dans src/shared/, helper de build
+# Python vendoré dans scripts/ : meme copie epinglee par SHA,
+# meme anti-divergence, destinations explicites.
+MODULES = [("chrome-natif.js", "src/shared/chrome-natif.js"),
+           ("icones.js", "src/shared/icones.js"),
+           ("filtres.js", "src/shared/filtres.js"),
+           ("hote-iframe.js", "src/shared/hote-iframe.js"),
+           ("composants.js", "src/shared/composants.js"),
+           ("chat.js", "src/shared/chat.js"),
+           ("autocomplete.js", "src/shared/autocomplete.js"),
+           ("ecriture.js", "src/shared/ecriture.js"),
+           ("commun.css", "src/shared/commun.css"),
+           ("bundle_iframe.py", "scripts/bundle_iframe.py")]
 BASE = pathlib.Path(__file__).resolve().parent.parent
 
 
@@ -33,14 +43,15 @@ def main():
     args = parser.parse_args()
     source = pathlib.Path(args.source).expanduser()
     divergences = []
-    for nom in MODULES:
+    for nom, destination in MODULES:
         distant = source / nom
-        local = BASE / "src" / "shared" / nom
+        local = BASE / destination
         if not distant.exists():
             sys.exit("source introuvable : " + str(distant))
         if not local.exists() or empreinte(distant) != empreinte(local):
             divergences.append(nom)
             if args.apply:
+                local.parent.mkdir(parents=True, exist_ok=True)
                 local.write_bytes(distant.read_bytes())
                 print("copie", nom)
     if divergences and not args.apply:

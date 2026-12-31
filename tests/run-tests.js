@@ -2,6 +2,7 @@
 const Icones = require("../icones.js");
 const Filtres = require("../filtres.js");
 const Chrome = require("../chrome-natif.js");
+const Hote = require("../hote-iframe.js");
 let checks = 0;
 function ok(cond, label) { checks++; if (!cond) throw new Error(label); }
 
@@ -760,16 +761,206 @@ ok(css.includes(".omc-fiche-tete .omc-pastille") &&
   css.includes("white-space: nowrap"),
   "pastille fiche sur une ligne");
 for (const fichier of ["composants.js", "chat.js", "autocomplete.js",
-    "ecriture.js", "chrome-natif.js", "icones.js", "filtres.js"]) {
+    "ecriture.js", "chrome-natif.js", "icones.js", "filtres.js",
+    "hote-iframe.js"]) {
   const source = fs.readFileSync(path.join(__dirname, "..", fichier), "utf8");
   ok(source.includes("/* __EXPORTS_PARTAGES__ */"),
     "marqueur export unique " + fichier);
   ok(!source.includes("—"), "aucun tiret cadratin " + fichier);
 }
 
+// Hote iframe et pont partages, extraits le 31 dec. 2026 :
+// geometrie pure, requetes et reponses typees des deux cotes,
+// repli borne, nettoyage complet.
+const geoHaut = Hote.calculerGeometrieHaut(
+  { hautVue: 106, zoneSure: 59, insetHautNatif: 130,
+    chromeNative: true, navNativeMasquee: true },
+  Chrome.geometrieHaut);
+ok(geoHaut.decalage === 106 && geoHaut.basEntete === 130 &&
+  geoHaut.reserveContenu === 68 && geoHaut.chromeNative &&
+  geoHaut.navNativeMasquee, "geometrie haut hote bornee");
+ok(Hote.calculerGeometrieHaut({ hautVue: 9999 },
+  Chrome.geometrieHaut).decalage === 320, "decalage borne a 320");
+const geoClavier = Hote.calculerGeometrieClavier(
+  { innerHeight: 874, innerWidth: 402, vvHeight: 546,
+    vvOffsetTop: 0, vvScale: 1, iframeTop: 0, iframeBottom: 874 });
+ok(geoClavier.iframeH === 874 && geoClavier.leveeIframe === 328 &&
+  geoClavier.basVisible === 546, "geometrie clavier levee exacte");
+ok(Hote.signatureGeometrieClavier(geoClavier) ===
+  Hote.signatureGeometrieClavier(Object.assign({}, geoClavier)),
+  "signature clavier stable");
+
+function fausseClassList() {
+  const classes = new Set();
+  return { classes,
+    add: (...noms) => noms.forEach((n) => classes.add(n)),
+    remove: (...noms) => noms.forEach((n) => classes.delete(n)),
+    toggle: (nom, force) => force ? classes.add(nom)
+      : classes.delete(nom),
+    contains: (nom) => classes.has(nom) };
+}
+function fauxElement(doc) {
+  const el = { ownerDocument: doc, children: [],
+    classList: fausseClassList(), attrs: {}, vars: {},
+    style: { setProperty: (nom, valeur) => { el.vars[nom] = valeur; } },
+    setAttribute: (nom, valeur) => { el.attrs[nom] = valeur; },
+    appendChild: (enfant) => { el.children.push(enfant); return enfant; },
+    remove: () => {},
+    empty: () => { el.children = []; },
+    addClass: (nom) => el.classList.add(nom),
+    closest: () => null, querySelector: () => null,
+    getBoundingClientRect: () => ({ top: 106, bottom: 874,
+      left: 0, right: 402 }) };
+  return el;
+}
+
+async function testsHoteIframe() {
+  // Pont cote iframe, fausse fenetre.
+  const postes = [];
+  let ecouteurPont = null;
+  const fenetrePont = {
+    parent: { postMessage: (m) => postes.push(m) },
+    addEventListener: (type, fn) => { ecouteurPont = fn; },
+    removeEventListener: () => { ecouteurPont = null; },
+  };
+  let etatRecu = null;
+  let geoRecue = null;
+  let geoClavierRecue = null;
+  const pont = Hote.creerPontIframe({ prefixe: "test",
+    fenetre: fenetrePont, delaiReponse: 20,
+    surEtat: (etat) => { etatRecu = etat; },
+    surGeometrie: (g) => { geoRecue = g; },
+    surGeometrieClavier: (g) => { geoClavierRecue = g; } });
+  pont.pret();
+  ok(postes[0].type === "test:pret", "pont pret type");
+  const promesse = pont.intention("ecrire", { chemin: "a.md" });
+  ok(postes[1].type === "test:intention" && postes[1].id === 1 &&
+    postes[1].intention === "ecrire", "pont intention identifiant");
+  ecouteurPont({ data: { type: "test:resultat", id: 1,
+    resultat: { ok: true } } });
+  ok((await promesse).ok === true && pont.enAttente() === 0,
+    "pont reponse resolue par identifiant");
+  pont.notifier("notice", { message: "bonjour" });
+  ok(postes[postes.length - 1].id === 0, "pont notification id zero");
+  pont.signalerEtat({ editing: true });
+  ok(postes[postes.length - 1].type === "test:etat-interface",
+    "pont etat interface signale");
+  ecouteurPont({ data: { type: "test:etat", etat: { valeur: 3 } } });
+  ecouteurPont({ data: { type: "test:geometrie",
+    geometrie: { decalage: 106 } } });
+  ecouteurPont({ data: { type: "test:geometrie-clavier",
+    geometrie: { leveeIframe: 328 } } });
+  ok(etatRecu.valeur === 3 && geoRecue.decalage === 106 &&
+    geoClavierRecue.leveeIframe === 328, "pont etat et geometries recus");
+  const sansReponse = await pont.intention("muet", {});
+  ok(sansReponse.ok === false && pont.enAttente() === 0,
+    "pont repli borne parent muet");
+  const enCours = pont.intention("lent", {});
+  pont.detruire();
+  ok((await enCours).ok === false && ecouteurPont === null,
+    "pont detruit resout et retire l'ecouteur");
+
+  // Hote cote parent, faux DOM.
+  const ecouteursWin = {};
+  const rafEnAttente = new Map();
+  let prochainRaf = 1;
+  const win = { innerHeight: 874, innerWidth: 402,
+    visualViewport: { height: 874, offsetTop: 0, scale: 1,
+      addEventListener: () => {}, removeEventListener: () => {} },
+    getComputedStyle: () => ({ paddingTop: "59px",
+      paddingBottom: "34px", marginTop: "0px" }),
+    requestAnimationFrame: (fn) => {
+      const id = prochainRaf++; rafEnAttente.set(id, fn); return id; },
+    cancelAnimationFrame: (id) => rafEnAttente.delete(id),
+    addEventListener: (type, fn) => { ecouteursWin[type] = fn; },
+    removeEventListener: (type) => { delete ecouteursWin[type]; } };
+  const doc = { defaultView: win };
+  doc.body = fauxElement(doc);
+  doc.createElement = () => fauxElement(doc);
+  const feuille = fauxElement(doc);
+  feuille.style = { vars: {},
+    setProperty: (nom, valeur) => { feuille.style.vars[nom] = valeur; } };
+  const conteneur = fauxElement(doc);
+  conteneur.closest = () => feuille;
+  conteneur.createEl = (tag, opts) => {
+    const el = fauxElement(doc);
+    el.tag = tag;
+    for (const nom of (opts.cls || "").split(" ")) {
+      if (nom) el.classList.add(nom);
+    }
+    Object.assign(el.attrs, opts.attr || {});
+    el.messages = [];
+    el.contentWindow = { postMessage: (m) => el.messages.push(m) };
+    el.getBoundingClientRect = () => ({ top: 0, bottom: 874,
+      left: 0, right: 402 });
+    conteneur.children.push(el);
+    return el;
+  };
+  const intentions = [];
+  const hote = Hote.creerHoteIframe({ conteneur,
+    documentIframe: "<html>synthetique</html>", titre: "Test",
+    prefixe: "test",
+    classes: { vue: "vue-test", cadre: "cadre-test",
+      feuille: "feuille-test", actif: "actif-test" },
+    etatInterfaceInitial: { editing: false },
+    etatPourIframe: async () => ({ valeur: 7 }),
+    surIntention: async (nom, payload) => {
+      intentions.push([nom, payload]);
+      return { ok: true, echo: nom };
+    },
+    navigationNativeMasquee: () => true,
+    geometrieHautBase: Chrome.geometrieHaut });
+  const iframe = hote.ouvrir();
+  ok(iframe && iframe.attrs.sandbox === "allow-scripts" &&
+    iframe.attrs.title === "Test" &&
+    iframe.classList.contains("omc-cadre") &&
+    iframe.classList.contains("cadre-test") &&
+    conteneur.classList.contains("omc-vue-hote") &&
+    feuille.classList.contains("omc-feuille") &&
+    iframe.srcdoc.includes("synthetique"),
+    "hote iframe srcdoc sandbox et classes");
+  ok(feuille.style.vars["--omc-decalage-haut"] === "106px" &&
+    hote.geometrieHaut.decalage === 106,
+    "hote decalage haut mesure pose");
+  await ecouteursWin.message({ source: iframe.contentWindow,
+    data: { type: "test:pret" } });
+  ok(iframe.messages.some((m) => m.type === "test:etat" &&
+      m.etat.valeur === 7) &&
+    iframe.messages.some((m) => m.type === "test:geometrie"),
+    "hote etat et geometrie apres pret");
+  await ecouteursWin.message({ source: iframe.contentWindow,
+    data: { type: "test:etat-interface",
+      etat: { editing: true } } });
+  ok(hote.etatInterface.editing === true, "hote etat interface suivi");
+  await ecouteursWin.message({ source: iframe.contentWindow,
+    data: { type: "test:intention", id: 7, intention: "ecrire",
+      payload: { chemin: "a.md" } } });
+  ok(intentions.length === 1 &&
+    iframe.messages.some((m) => m.type === "test:resultat" &&
+      m.id === 7 && m.resultat.echo === "ecrire"),
+    "hote intention repondue par identifiant");
+  await ecouteursWin.message({ source: {},
+    data: { type: "test:intention", id: 8, intention: "ecrire",
+      payload: {} } });
+  ok(intentions.length === 1, "hote source etrangere ignoree");
+  const avantResize = iframe.messages.length;
+  ecouteursWin.resize();
+  ok(iframe.messages.length > avantResize, "hote resize geometries");
+  hote.sonderGeometrieClavier();
+  ok(rafEnAttente.size === 1, "hote sondage clavier borne arme");
+  hote.detruire();
+  ok(hote.iframe === null && rafEnAttente.size === 0 &&
+    !ecouteursWin.message && !ecouteursWin.resize &&
+    !feuille.classList.contains("omc-feuille") &&
+    conteneur.children.length === 0,
+    "hote detruit nettoie ecouteurs sondage et cadre");
+}
+
+
 (async () => {
   await testsChatAsync();
   await testsEcritureAsync();
+  await testsHoteIframe();
   console.log("OK", checks, "checks");
 })().catch((erreur) => {
   console.error(erreur);

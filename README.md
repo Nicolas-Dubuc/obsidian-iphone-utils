@@ -23,12 +23,18 @@ qu'aucune copie n'a divergé en silence.
 
 Ordre de concaténation au build, les dépendances d'abord :
 
-- `icones.js` (66 lignes) : une famille d'icônes SVG inline,
+- `icones.js` (94 lignes) : une famille d'icônes SVG inline,
   viewBox 24, stroke currentColor, la couleur vient du bouton.
-- `filtres.js` (119 lignes) : moteur de filtres à chips,
+  Curseurs, tri alpha et étoile moyenne et flèche de
+  réinitialisation exacts de l'explorateur, icônes domaine
+  compte livre fermé et cartes, grille et liste.
+- `filtres.js` (186 lignes) : moteur de filtres à chips,
   multi-choix OU dans une famille, ET entre familles,
   recherche sans accents ni casse par mots. Le compte affiché
   sur un chip égale le compte résultant si on bascule ce chip.
+  Tri pur des agrégats : critères combinables dans l'ordre
+  touché, alpha français numérique croissant, compte et
+  moyenne décroissants, moyenne absente en dernier.
 - `chrome-natif.js` (482 lignes) : chrome natif Obsidian 1.16
   en meilleur effort (hideNavigation feature-détecté, deux
   frames, reprises bornées 250, 600, 1200 ms, plafond
@@ -62,10 +68,16 @@ Ordre de concaténation au build, les dépendances d'abord :
   par marqueurs et `jsonPourScript`. Préfixe de protocole,
   titre, classes, document et gestionnaires en options, aucun
   vocabulaire métier. Calculs purs testables en Node.
-- `composants.js` (517 lignes) : dock onglets pilule verre
-  bottom 18, rangée utilitaire Filtres à gauche et pilule Git
-  et X à droite bottom 92, panneau filtres chips vers le
-  haut, rangées liste pleine largeur, fiche fixe et segmenté
+- `composants.js` (779 lignes) : dock onglets pilule verre
+  bottom 18, rangée utilitaire bottom 92 en forme historique
+  ou combo opt-in explorateur (pilule unique 3 cellules 44
+  par 40, curseurs, domaine et compte résultant au centre,
+  flèche, cellule extra optionnelle) et pilule Git et X à
+  droite, panneau filtres chips vers le haut, carte
+  statistiques Aperçu (tri 3 icônes priorité 1 2 3, nombre
+  gras, moyenne, piste fine à point, ligne active accent2),
+  rangées liste pleine largeur à méta segmentée en lignes
+  fixes sous les pastilles, fiche fixe et segmenté
   à pastille glissante, barre d'actions au pouce, en-tête,
   pastilles et badges, garde anti-vol de focus. Contenu en
   options, document en option pour l'iframe comme pour la vue
@@ -90,7 +102,7 @@ Ordre de concaténation au build, les dépendances d'abord :
   section, annulation du bloc exact, gardes anti-écrasement
   par instantané et par empreinte SHA-256, brouillon conservé
   en conflit.
-- `commun.css` (821 lignes) : styles `omc-` de tous les
+- `commun.css` (1055 lignes) : styles `omc-` de tous les
   composants, palette en variables `--omc-*`, deux préréglages
   `data-omc-palette="lectures"` (anthracite, bordeaux,
   turquoise) et `data-omc-palette="cartes"` (anthracite,
@@ -147,9 +159,12 @@ modules et met à jour le SHA épinglé dans
 5. Ne jamais éditer `src/shared/` dans le plugin : corriger
    ici, resynchroniser, un plugin à la fois.
 
-État d'adoption au 31 déc. 2026 : Card Maker et
-l'explorateur de lectures vendorent les modules au même SHA
-épinglé. Le module `hote-iframe.js` et le helper
+État d'adoption au 1er janv. 2027 : Card Maker consomme le
+combo, la carte statistiques, le tri pur et la méta segmentée
+en 0.6.4. L'explorateur de lectures reste intact dans cette
+tranche : son gabarit privé hors repo porte encore ses
+mécanismes prouvés au doigt, et une resynchronisation tirerait
+aussi chrome et chat non liés, migration séparée seulement. Le module `hote-iframe.js` et le helper
 `bundle_iframe.py`, extraits le 31 déc. 2026 depuis la
 migration iframe de Card Maker, sont adoptés par Card Maker
 d'abord, en 0.6.1, puis corrigés selon l'audit d'écart depuis

@@ -110,7 +110,74 @@ const FiltresPartages = (() => {
       activeFamilies, isActive, sansAccents };
   }
 
-  return { createEngine, sansAccents };
+  /*
+   * Tri des agregats d'une carte statistiques, logique pure
+   * testable en Node, patron explorateur : trois criteres
+   * combinables dans l'ordre touche, le premier touche est la
+   * priorite 1, le suivant departage, pastille 1 2 3 cote UI.
+   * Alpha croissant francais numerique sur le label affiche,
+   * compte decroissant, moyenne decroissante (etoile, comme le
+   * score explorateur), moyenne absente toujours en dernier.
+   * Aucun critere : ordre d'origine preserve, le plugin garde
+   * son ordre metier. Egalite complete : ordre d'origine.
+   */
+  const CRITERES_TRI = ["alpha", "compte", "moyenne"];
+
+  function basculerCritere(criteres, critere) {
+    const liste = (criteres || []).filter((c) =>
+      CRITERES_TRI.includes(c));
+    if (!CRITERES_TRI.includes(critere)) return liste;
+    return liste.includes(critere)
+      ? liste.filter((c) => c !== critere)
+      : liste.concat([critere]);
+  }
+
+  function labelAgregat(ligne) {
+    if (!ligne) return "";
+    if (ligne.label !== undefined && ligne.label !== null) {
+      return String(ligne.label);
+    }
+    if (ligne.nom !== undefined && ligne.nom !== null) {
+      return String(ligne.nom);
+    }
+    return String(ligne.valeur === undefined ? "" : ligne.valeur);
+  }
+
+  function trierAgregats(lignes, criteres) {
+    const actifs = (criteres || []).filter((c) =>
+      CRITERES_TRI.includes(c));
+    return (lignes || [])
+      .map((ligne, index) => ({ ligne, index }))
+      .sort((a, b) => {
+        for (const critere of actifs) {
+          let ecart = 0;
+          if (critere === "alpha") {
+            ecart = labelAgregat(a.ligne).localeCompare(
+              labelAgregat(b.ligne), "fr", { numeric: true });
+          } else if (critere === "compte") {
+            ecart = (Number(b.ligne.compte) || 0) -
+              (Number(a.ligne.compte) || 0);
+          } else if (critere === "moyenne") {
+            const ma = a.ligne.moyenne;
+            const mb = b.ligne.moyenne;
+            const va = ma === null || ma === undefined ||
+              !Number.isFinite(Number(ma)) ? null : Number(ma);
+            const vb = mb === null || mb === undefined ||
+              !Number.isFinite(Number(mb)) ? null : Number(mb);
+            if (va === null && vb === null) ecart = 0;
+            else if (va === null) ecart = 1;
+            else if (vb === null) ecart = -1;
+            else ecart = vb - va;
+          }
+          if (ecart !== 0) return ecart;
+        }
+        return a.index - b.index;
+      })
+      .map((entree) => entree.ligne);
+  }
+
+  return { createEngine, sansAccents, CRITERES_TRI,
+    basculerCritere, trierAgregats };
 })();
 
 /* __EXPORTS_PARTAGES__ */

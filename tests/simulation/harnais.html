@@ -63,7 +63,11 @@ function rendreListe() {
       sur: "Reference " + (i + 1),
       titre,
       sous: "Sous-titre synthetique complet",
-      meta: "Groupe synthetique",
+      metaLignes: [
+        ["Groupe synthetique", "Forme synthetique", "âge " + (i + 1)],
+        ["Chantier synthetique", { texte: (i + 1) + " PA",
+          variante: "accent" }, "Caracteristique synthetique"],
+      ],
       pastilles: [{ label: i % 2 ? "En cours" : "A reviser",
         variante: i % 2 ? "accent" : "accent2" }],
       position: (i + 1) + " sur " + titres.length,
@@ -71,9 +75,39 @@ function rendreListe() {
       onClick: () => {},
     }));
   });
+  let criteresStats = ["compte", "alpha"];
+  const lignesStats = FiltresPartages.trierAgregats([
+    { valeur: "a", label: "Alpha synthetique", compte: 78,
+      moyenne: 2.03, moyenneTexte: "2,03", suffixe: "(65)",
+      actif: true, onClick: () => {} },
+    { valeur: "b", label: "Beta synthetique", compte: 53,
+      moyenne: 2.26, moyenneTexte: "2,26", suffixe: "(38)",
+      onClick: () => {} },
+    { valeur: "c", label: "Gamma synthetique", compte: 1,
+      moyenne: 2, moyenneTexte: "2,00", onClick: () => {} },
+  ], criteresStats);
+  liste.insertBefore(ComposantsPartages.carteStatistiques({
+    titre: "Statut synthetique",
+    iconeCompte: vue === "cartes" ? "cartes" : "livre-ferme",
+    criteres: criteresStats,
+    onBasculerCritere: (critere) => {
+      criteresStats = FiltresPartages.basculerCritere(
+        criteresStats, critere);
+      rendreListe();
+    },
+    onReinitialiserTri: () => { criteresStats = []; rendreListe(); },
+    lignes: lignesStats,
+  }), liste.firstChild);
   racine.appendChild(liste);
   racine.appendChild(ComposantsPartages.rangeeUtilitaire({
-    filtres: { ouvert: panneauOuvert, badge: 2, resetActif: true,
+    filtres: { combo: true, ouvert: panneauOuvert, badge: 2,
+      compteResultant: 132,
+      iconeDomaine: vue === "cartes" ? "cartes" : "livre-ferme",
+      resetActif: true,
+      extra: vue === "cartes"
+        ? { icone: "grille", ariaLabel: "Grille", actif: false,
+            onClick: () => {} }
+        : null,
       onToggle: () => { panneauOuvert = !panneauOuvert; rendreListe(); },
       onReset: () => {} },
     git: { onClick: () => {} },
@@ -203,6 +237,58 @@ function assertions() {
       "contenu des y68, vu " + (entete && Math.round(entete.top)));
     const onglet = rect(".omc-onglet");
     ok(onglet && onglet.height >= 52, "onglet min-height 52");
+    const cellules = Array.from(
+      document.querySelectorAll(".omc-combo-cellule"));
+    ok(cellules.length === (vue === "cartes" ? 4 : 3) &&
+      cellules.every((c) => {
+        const r = c.getBoundingClientRect();
+        return Math.round(r.width) === 44 && Math.round(r.height) === 40;
+      }), "combo cellules 44 par 40, vu " + cellules.length);
+    ok(document.querySelector(".omc-combo-compte").textContent === "132",
+      "combo compte resultant centre");
+    ok(document.querySelector(".omc-combo-centre").tagName !== "BUTTON",
+      "combo centre non cliquable");
+    const gitX = rect(".omc-pilule-git-x");
+    const combo = rect(".omc-combo");
+    ok(gitX && Math.round(402 - gitX.right) === 14 &&
+      combo && combo.right < gitX.left,
+      "combo sans pousser Git X, combo droite " +
+      (combo && Math.round(combo.right)) + " Git gauche " +
+      (gitX && Math.round(gitX.left)));
+    ok(!document.querySelector(".omc-combo").textContent
+      .includes("Filtres"), "combo aucun mot filtre visible");
+    const carteStats = rect(".omc-carte-stats");
+    ok(carteStats && Math.round(carteStats.width) === 374,
+      "carte stats pleine largeur 374");
+    ok(document.querySelectorAll(".omc-tri-btn").length === 4 &&
+      document.querySelectorAll(".omc-tri-priorite").length === 2,
+      "carte stats tri combinable priorite reinit");
+    const statRangee = document.querySelector(".omc-stat-rangee");
+    ok(statRangee && statRangee.textContent.includes("78") &&
+      statRangee.textContent.includes("2,03") &&
+      statRangee.textContent.includes("(65)"),
+      "carte stats nombre moyenne denominateur");
+    const barre = document.querySelector(".omc-stat-barre");
+    const piste = document.querySelector(".omc-stat-piste");
+    ok(barre && piste &&
+      Math.round(barre.getBoundingClientRect().height) === 4 &&
+      barre.getBoundingClientRect().width > 100,
+      "carte stats barre fine animee, largeur " +
+      (barre && Math.round(barre.getBoundingClientRect().width)));
+    ok(document.querySelectorAll(".omc-rangee-meta-ligne").length >= 2,
+      "meta lignes fixes segmentees");
+    const separateursOrphelins = Array.from(
+      document.querySelectorAll(".omc-rangee-meta-ligne"))
+      .some((ligne) => {
+        const premier = ligne.querySelector(".omc-rangee-segment");
+        return premier && premier.textContent.trim().startsWith("·");
+      });
+    ok(!separateursOrphelins, "meta aucun separateur orphelin");
+    const fondsCombo = [".omc-combo", ".omc-carte-stats",
+      ".omc-stat-barre"].map((sel) =>
+        getComputedStyle(document.querySelector(sel)).backgroundImage);
+    ok(fondsCombo.every((f) => f === "none"),
+      "zero degrade combo et carte stats");
   }
   if (vue === "fiche") {
     const fiche = rect(".omc-fiche");

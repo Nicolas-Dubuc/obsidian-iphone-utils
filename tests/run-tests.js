@@ -1156,6 +1156,218 @@ async function testsHoteIframe() {
 }
 
 
+// Convergence explorateur 1er janv. 2027 : icones exactes,
+// tri pur combinable, combo 3 cellules, carte statistiques,
+// meta segmentees. Chemins exacts du gabarit decode.
+ok(Icones.PATHS.curseurs.includes("M4 7h9M17 7h3M4 17h3M11 17h9") &&
+  Icones.PATHS.curseurs.includes('cx="15" cy="7" r="2"') &&
+  Icones.PATHS.curseurs.includes('cx="9" cy="17" r="2"'),
+  "icone curseurs explorateur exacte");
+ok(Icones.PATHS["tri-alpha"].includes(
+  "M5 19V6l4 13M6.2 14h2.6M14 6h6l-6 7h6M14 18h6"),
+  "icone tri alpha explorateur exacte");
+ok(Icones.PATHS["tri-moyenne"].includes(
+  "m12 3 2.7 5.6 6.1.8-4.4 4.2 1.1 6-5.5-2.9-5.5 2.9"),
+  "icone tri moyenne etoile exacte");
+ok(Icones.PATHS.reinitialiser.includes(
+  "M4.5 12a7.5 7.5 0 1 0 2.2-5.3") &&
+  Icones.PATHS.reinitialiser.includes("M4 4.2v4.4h4.4") &&
+  !Icones.PATHS.reinitialiser.includes("M19.5"),
+  "fleche reinitialisation arc explorateur, miroir corrige");
+ok(Boolean(Icones.PATHS["livre-ferme"] && Icones.PATHS.grille &&
+  Icones.PATHS.liste && Icones.PATHS.cartes),
+  "icones domaine compte et bascule grille liste");
+
+// Tri pur : ordre touche egale priorite, alpha fr numerique
+// croissant, compte et moyenne decroissants, absente derniere.
+const agregatsTest = [
+  { label: "Âge 10", compte: 2, moyenne: 3 },
+  { label: "Âge 2", compte: 5, moyenne: null },
+  { label: "beta", compte: 5, moyenne: 1.5 },
+  { label: "Alpha", compte: 1, moyenne: 3 },
+];
+ok(Filtres.trierAgregats(agregatsTest, [])
+  .map((l) => l.label).join() === "Âge 10,Âge 2,beta,Alpha",
+  "tri aucun critere, ordre origine");
+ok(Filtres.trierAgregats(agregatsTest, ["alpha"])
+  .map((l) => l.label).join() === "Âge 2,Âge 10,Alpha,beta",
+  "tri alpha fr numerique croissant");
+ok(Filtres.trierAgregats(agregatsTest, ["compte"])
+  .map((l) => l.label).join() === "Âge 2,beta,Âge 10,Alpha",
+  "tri compte decroissant, egalite ordre origine");
+ok(Filtres.trierAgregats(agregatsTest, ["moyenne"])
+  .map((l) => l.label).join() === "Âge 10,Alpha,beta,Âge 2",
+  "tri moyenne decroissante, absente derniere");
+ok(Filtres.trierAgregats(agregatsTest, ["compte", "moyenne"])
+  .map((l) => l.label).join() === "beta,Âge 2,Âge 10,Alpha",
+  "tri combinable, premier touche priorite 1");
+ok(Filtres.trierAgregats(agregatsTest, ["moyenne", "alpha"])
+  .map((l) => l.label).join() === "Âge 10,Alpha,beta,Âge 2" &&
+  Filtres.trierAgregats([
+    { label: "b", compte: 1, moyenne: 2 },
+    { label: "a", compte: 9, moyenne: 2 },
+  ], ["moyenne", "alpha"]).map((l) => l.label).join() === "a,b",
+  "tri combinable, second critere departage");
+let criteresTest = [];
+criteresTest = Filtres.basculerCritere(criteresTest, "compte");
+criteresTest = Filtres.basculerCritere(criteresTest, "alpha");
+ok(criteresTest.join() === "compte,alpha", "bascule ordre touche");
+criteresTest = Filtres.basculerCritere(criteresTest, "compte");
+ok(criteresTest.join() === "alpha", "bascule retire sans reordonner");
+ok(Filtres.basculerCritere(criteresTest, "inconnu").join() === "alpha",
+  "critere inconnu ignore");
+
+// Combo opt-in : 3 cellules, centre non cliquable compte
+// resultant, badge familles masque a zero, reset desactive,
+// cellule extra, Git et X inchanges, aucun mot visible.
+let comboToggles = 0;
+let comboResets = 0;
+let comboExtras = 0;
+const combo = Composants.rangeeUtilitaire({
+  document: doc,
+  filtres: { combo: true, ouvert: false, badge: 0,
+    compteResultant: 132, iconeDomaine: "cartes",
+    resetActif: false,
+    onToggle: () => { comboToggles++; },
+    onReset: () => { comboResets++; },
+    extra: { icone: "grille", ariaLabel: "Grille", actif: false,
+      onClick: () => { comboExtras++; } } },
+  git: { onClick: () => {} }, fermer: { onClick: () => {} },
+});
+ok(combo.querySelectorAll(".omc-combo-cellule").length === 4,
+  "combo 3 cellules plus extra");
+ok(combo.querySelector(".omc-combo-compte").textContent === "132",
+  "combo compte resultant centre");
+ok(combo.querySelector(".omc-combo-centre").tagName !== "BUTTON",
+  "combo centre non cliquable");
+ok(combo.querySelector(".omc-badge") === null,
+  "combo badge familles masque a zero");
+ok(combo.querySelector(".omc-btn-reinit").disabled === true,
+  "combo reset desactive si rien a reinitialiser");
+ok(!combo.textContent.includes("Filtres"),
+  "combo aucun mot filtre visible");
+ok(combo.querySelectorAll(".omc-pilule-btn").length === 2,
+  "combo Git X inchanges");
+combo.querySelector(".omc-btn-curseurs").click();
+combo.querySelector(".omc-combo-extra").click();
+ok(comboToggles === 1 && comboExtras === 1 && comboResets === 0,
+  "combo actions curseurs et extra");
+const comboActif = Composants.rangeeUtilitaire({
+  document: doc,
+  filtres: { combo: true, ouvert: true, badge: 2,
+    compteResultant: 0, iconeDomaine: "livre-ferme",
+    resetActif: true, onToggle: () => {},
+    onReset: () => { comboResets++; } },
+  git: { onClick: () => {} }, fermer: { onClick: () => {} },
+});
+ok(comboActif.querySelector(".omc-badge")
+  .textContent === "2", "combo badge familles actives");
+ok(comboActif.querySelector(".omc-combo-compte").textContent === "0",
+  "combo compte resultant zero visible");
+ok(comboActif.querySelectorAll(".omc-combo-cellule").length === 3,
+  "combo 3 cellules sans extra");
+comboActif.querySelector(".omc-btn-reinit").click();
+ok(comboResets === 1, "combo reset actif clique");
+
+// Carte statistiques : titre, 3 tris priorite, reinit
+// conditionnelle, compte gras, moyenne suffixe denominateur,
+// piste proportionnelle au max, ligne active, clic ligne.
+let critereTouche = null;
+let reinitTri = 0;
+let ligneCliquee = null;
+const carteStats = Composants.carteStatistiques({
+  document: doc, titre: "Statut", iconeCompte: "cartes",
+  criteres: ["compte", "alpha"],
+  onBasculerCritere: (c) => { critereTouche = c; },
+  onReinitialiserTri: () => { reinitTri++; },
+  lignes: [
+    { valeur: "a", label: "À réviser", compte: 78,
+      moyenneTexte: "2,03", suffixe: "(65)", actif: true,
+      dataset: { famille: "statut", valeur: "a" },
+      onClick: () => { ligneCliquee = "a"; } },
+    { valeur: "b", label: "Approuvée", compte: 53,
+      moyenneTexte: "2,26", suffixe: "(38)" },
+    { valeur: "c", label: "Confirmée", compte: 1,
+      moyenneTexte: "2,00" },
+  ],
+});
+ok(carteStats.querySelector(".omc-carte-stats-titre")
+  .textContent === "Statut", "carte stats titre");
+ok(carteStats.querySelectorAll(".omc-tri-btn").length === 4,
+  "carte stats 3 tris plus reinit conditionnelle");
+ok(carteStats.querySelectorAll(".omc-tri-priorite")
+  .map((e) => e.textContent).join() === "2,1" &&
+  carteStats.querySelector('[data-critere="compte"]')
+    .querySelector(".omc-tri-priorite").textContent === "1" &&
+  carteStats.querySelector('[data-critere="alpha"]')
+    .querySelector(".omc-tri-priorite").textContent === "2",
+  "carte stats pastilles priorite ordre touche");
+ok(carteStats.querySelector('[data-critere="compte"]')
+  .getAttribute("aria-pressed") === "true" &&
+  carteStats.querySelector('[data-critere="moyenne"]')
+  .getAttribute("aria-pressed") === "false",
+  "carte stats tri aria-pressed");
+carteStats.querySelector('[data-critere="moyenne"]').click();
+ok(critereTouche === "moyenne", "carte stats bascule critere");
+carteStats.querySelector(".omc-tri-reinit").click();
+ok(reinitTri === 1, "carte stats reinit tri");
+const statRangees = carteStats.querySelectorAll(".omc-stat-rangee");
+ok(statRangees.length === 3 &&
+  statRangees[0].classList.contains("omc-stat-rangee-active"),
+  "carte stats rangees et active");
+ok(statRangees[0].querySelector(".omc-stat-compte")
+  .textContent === "78" &&
+  statRangees[0].querySelector(".omc-stat-moyenne-valeur")
+  .textContent === "2,03" &&
+  statRangees[0].querySelector(".omc-stat-suffixe")
+  .textContent === "(65)",
+  "carte stats format nombre moyenne denominateur");
+ok(statRangees[0].querySelector(".omc-stat-piste")
+  .style["--omc-stat-largeur"] === "100%" &&
+  statRangees[2].querySelector(".omc-stat-piste")
+  .style["--omc-stat-largeur"] === "2%",
+  "carte stats barre max section, plancher 2");
+ok(statRangees[0].dataset.famille === "statut",
+  "carte stats dataset ligne");
+statRangees[0].click();
+ok(ligneCliquee === "a", "carte stats clic ligne");
+const carteStatsSansTri = Composants.carteStatistiques({
+  document: doc, titre: "Set", criteres: [],
+  onBasculerCritere: () => {}, onReinitialiserTri: () => {},
+  lignes: [{ valeur: "x", label: "x", compte: 1,
+    moyenneTexte: "aucun" }],
+});
+ok(carteStatsSansTri.querySelector(".omc-tri-reinit") === null &&
+  carteStatsSansTri.querySelectorAll(".omc-tri-btn").length === 3,
+  "carte stats reinit masquee sans critere");
+
+// Meta segmentees : lignes fixes, separateur colle au segment
+// precedent, jamais en tete de ligne, variante accent.
+const rangeeMeta = Composants.rangeeListe({
+  document: doc, sur: "SYN-01", titre: "Titre complet",
+  metaLignes: [
+    ["groupe-synthetique", "Forme", "âge 2"],
+    ["Chantier", "3 $", { texte: "3 PA", variante: "accent" },
+      "Caracteristique"],
+  ],
+  pastilles: [{ label: "À réviser", variante: "accent" }],
+  position: "1/6", onClick: () => {},
+});
+const metaLignes = rangeeMeta.querySelectorAll(".omc-rangee-meta-ligne");
+ok(metaLignes.length === 2, "meta deux lignes fixes");
+ok(metaLignes[0].querySelectorAll(".omc-rangee-segment").length === 3 &&
+  metaLignes[1].querySelectorAll(".omc-rangee-segment").length === 4,
+  "meta segments par ligne");
+ok(metaLignes[0].querySelectorAll(".omc-rangee-separateur").length === 2 &&
+  metaLignes[1].querySelectorAll(".omc-rangee-separateur").length === 3,
+  "meta separateurs entre segments seulement");
+ok(metaLignes.every((ligne) =>
+  !ligne.children[0].textContent.startsWith("·")),
+  "meta aucun separateur en debut de ligne");
+ok(rangeeMeta.querySelector(".omc-rangee-segment-accent")
+  .textContent.includes("3 PA"), "meta segment accent PA");
+
+
 (async () => {
   await testsChatAsync();
   await testsEcritureAsync();

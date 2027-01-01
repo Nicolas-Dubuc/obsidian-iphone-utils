@@ -19,11 +19,39 @@ const IconesPartagees = (() => {
     revision:
       '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
     filtres: '<path d="M4 5h16l-6 7v5l-4 2v-7z"/>',
-    // Arc antihoraire ouvert aux trois quarts, pointe detachee de la
-    // base : le modele de reinitialisation retenu dans l'explorateur.
+    // Curseurs du combo explorateur, chemins exacts du gabarit
+    // decode : deux rails, deux curseurs ronds decales.
+    curseurs:
+      '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/>' +
+      '<circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    // Tri des cartes statistiques, icones explorateur exactes :
+    // alpha croissant, etoile pour la moyenne decroissante. Le
+    // compte prend l'icone du domaine, livre ferme cote lectures,
+    // cartes cote Card Maker, parametre par le plugin.
+    "tri-alpha":
+      '<path d="M5 19V6l4 13M6.2 14h2.6M14 6h6l-6 7h6M14 18h6"/>',
+    "tri-moyenne":
+      '<path d="m12 3 2.7 5.6 6.1.8-4.4 4.2 1.1 6-5.5-2.9-5.5 2.9' +
+      ' 1.1-6L3.2 9.4l6.1-.8Z"/>',
+    "livre-ferme":
+      '<rect x="6" y="3" width="13" height="18" rx="2"/>' +
+      '<path d="M9.5 3v18"/>',
+    grille:
+      '<rect x="4" y="4" width="7" height="7" rx="1.5"/>' +
+      '<rect x="13" y="4" width="7" height="7" rx="1.5"/>' +
+      '<rect x="4" y="13" width="7" height="7" rx="1.5"/>' +
+      '<rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    liste:
+      '<path d="M9 6h11M9 12h11M9 18h11"/>' +
+      '<circle cx="4.5" cy="6" r="0.5" fill="currentColor"/>' +
+      '<circle cx="4.5" cy="12" r="0.5" fill="currentColor"/>' +
+      '<circle cx="4.5" cy="18" r="0.5" fill="currentColor"/>',
+    // Fleche de reinitialisation explorateur exacte, arc ouvert
+    // pointe en haut a gauche detachee de la base. L'ancien arc
+    // miroir du commun est corrige vers ce modele prouve au doigt.
     reinitialiser:
-      '<path d="M19.5 9.5A8 8 0 1 0 20 13"/>' +
-      '<path d="M20.5 3.5v5h-5"/>',
+      '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/>' +
+      '<path d="M4 4.2v4.4h4.4"/>',
     git:
       '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>' +
       '<circle cx="18" cy="8" r="3"/>' +

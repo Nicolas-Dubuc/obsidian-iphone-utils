@@ -335,6 +335,43 @@ ok(texteDe(panneau).includes("2 sur 5"), "panneau compte resultant");
 panneau.querySelectorAll(".omc-chip")[1].click();
 ok(bascule === "couleur:vert", "panneau bascule famille");
 
+// Panneau filtres en listes, patron explorateur : grille deux
+// colonnes, select par famille, option vide, compte dans
+// l'option, choix unique remonte par onChoix.
+let choixListe = null;
+const panneauListes = Composants.panneauFiltres({
+  document: doc,
+  familles: [
+    { key: "couleur", label: "Couleur", type: "liste",
+      valeurs: [
+        { valeur: "rouge", label: "Rouge", compte: 2, actif: true },
+        { valeur: "vert", label: "Vert", compte: 0, actif: false },
+      ],
+      onChoix: (key, valeur) => { choixListe = key + ":" + valeur; } },
+    { key: "taille", label: "Taille", type: "liste", videLabel: "Toutes",
+      valeurs: [{ valeur: "s", label: "S", compte: 2, actif: false }],
+      onChoix: (key, valeur) => { choixListe = key + ":" + valeur; } },
+  ],
+});
+ok(panneauListes.querySelector(".omc-filtres-grille") !== null,
+  "listes grille");
+ok(panneauListes.querySelectorAll(".omc-filtre-select").length === 2,
+  "listes deux selects");
+ok(panneauListes.querySelectorAll(".omc-chip").length === 0,
+  "listes aucun chip");
+const selectCouleur = panneauListes.querySelectorAll(".omc-filtre-select")[0];
+ok(selectCouleur.value === "rouge", "liste valeur active");
+ok(texteDe(selectCouleur).includes("Toutes") &&
+  texteDe(selectCouleur).includes("Rouge · 2") &&
+  texteDe(selectCouleur).includes("Vert · 0"),
+  "liste option vide et comptes");
+selectCouleur.value = "vert";
+selectCouleur.fire("change");
+ok(choixListe === "couleur:vert", "liste onChoix");
+selectCouleur.value = "";
+selectCouleur.fire("change");
+ok(choixListe === "couleur:", "liste vide retire le filtre");
+
 let segmentChoisi = null;
 const segmente = Composants.segmente({
   document: doc, actif: "b", gardeFocus: true,

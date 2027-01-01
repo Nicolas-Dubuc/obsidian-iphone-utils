@@ -474,6 +474,31 @@ button.omc-combo-cellule:active {
 }
 .omc-chip-actif .omc-chip-compte { color: var(--omc-accent-pale); }
 .omc-chip-zero { opacity: 0.42; }
+/* Filtres en listes deroulantes, grille deux colonnes du
+   gabarit explorateur de lectures : toutes les familles
+   visibles dans le panneau, label au-dessus du select. */
+.omc-filtres-grille {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.omc-filtre-liste {
+  display: flex; flex-direction: column; gap: 5px; min-width: 0;
+}
+.omc-filtre-liste-label {
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.07em;
+  text-transform: uppercase; color: var(--omc-doux);
+}
+.omc-filtre-select {
+  width: 100%; min-width: 0; min-height: 45px;
+  padding: 10px 30px 10px 11px;
+  border: 1px solid var(--omc-bord); border-radius: 12px;
+  background-color: rgba(29, 32, 35, 0.92);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23aeb8c0' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-position: calc(100% - 15px) 55%;
+  background-size: 10px 6px; background-repeat: no-repeat;
+  color: var(--omc-texte); font: inherit; font-size: 15px;
+  appearance: none; -webkit-appearance: none;
+  text-align: left; justify-content: normal;
+}
 .omc-panneau-pied {
   display: flex; gap: 8px; padding: 10px 12px 12px;
   border-top: 1px solid var(--omc-bord);

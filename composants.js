@@ -291,7 +291,10 @@ const ComposantsPartages = (() => {
    * resultant, familles de chips, pied d'actions du plugin.
    * options : recherche {valeur, placeholder, onInput},
    * compte (texte deja compose par le plugin), familles
-   * [{key, label, valeurs, onToggle}], actions [{label, icone,
+   * [{key, label, valeurs, onToggle}] en chips, ou type liste
+   * [{key, label, valeurs, videLabel, onChoix}] en grille de
+   * listes deroulantes deux colonnes comme l'explorateur,
+   * actions [{label, icone,
    * onClick}], onFermer, labels.
    * Le panneau reste ouvert pendant les bascules : c'est le
    * plugin qui re-rend le corps en gardant scroll et focus,
@@ -333,7 +336,50 @@ const ComposantsPartages = (() => {
     if (options.compte) {
       corps.appendChild(h(doc, "div", "omc-panneau-compte", options.compte));
     }
-    for (const famille of options.familles || []) {
+    const familles = options.familles || [];
+    const listes = familles.filter((f) => f.type === "liste");
+    const grille = listes.length
+      ? h(doc, "div", "omc-filtres-grille") : null;
+    for (const famille of familles) {
+      if (famille.type === "liste") {
+        // Liste deroulante par famille, grille deux colonnes,
+        // patron explorateur de lectures prouve au doigt :
+        // label au-dessus, select pleine largeur de cellule,
+        // option vide Toutes ou Tous, compte resultant dans
+        // le libelle de chaque option quand il est fourni.
+        const label = h(doc, "label", "omc-filtre-liste");
+        label.appendChild(h(doc, "span", "omc-filtre-liste-label",
+          famille.label));
+        const select = h(doc, "select", "omc-filtre-select");
+        select.dataset.famille = famille.key;
+        select.setAttribute("aria-label", famille.label);
+        if (!famille.sansVide) {
+          const vide = h(doc, "option", "",
+            famille.videLabel || "Toutes");
+          vide.value = "";
+          select.appendChild(vide);
+        }
+        let actif = "";
+        for (const entree of famille.valeurs || []) {
+          const option = h(doc, "option", "",
+            entree.label + (entree.compte === undefined ||
+              entree.compte === null ? "" : " · " + entree.compte));
+          option.value = String(entree.valeur);
+          if (entree.actif) actif = String(entree.valeur);
+          select.appendChild(option);
+        }
+        select.value = actif;
+        select.addEventListener("change", () => {
+          if (famille.onChoix) famille.onChoix(famille.key, select.value);
+          else if (famille.onToggle) {
+            famille.onToggle(famille.key, select.value);
+          }
+        });
+        label.appendChild(select);
+        if (!grille.parentNode && !grille.parent) corps.appendChild(grille);
+        grille.appendChild(label);
+        continue;
+      }
       const section = h(doc, "div", "omc-famille");
       section.appendChild(h(doc, "div", "omc-famille-label", famille.label));
       section.appendChild(chips({

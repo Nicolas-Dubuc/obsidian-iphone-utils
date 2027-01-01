@@ -73,7 +73,7 @@ Ordre de concaténation au build, les dépendances d'abord :
   ou combo opt-in explorateur (pilule unique 3 cellules 44
   par 40, curseurs, domaine et compte résultant au centre,
   flèche, cellule extra optionnelle) et pilule Git et X à
-  droite, panneau filtres chips vers le haut, carte
+  droite, panneau filtres vers le haut, chips ou listes déroulantes en grille deux colonnes comme l explorateur, type liste, option vide, compte dans l option, onChoix, carte
   statistiques Aperçu (tri 3 icônes priorité 1 2 3, nombre
   gras, moyenne, piste fine à point, ligne active accent2),
   rangées liste pleine largeur à méta segmentée en lignes
@@ -185,7 +185,7 @@ l'hôte retire sondage, écouteurs, classes feuille, actif et
 panneau, plein écran, palette et variables de décalage.
 
 Patron panneau filtres à garder côté plugin : le panneau
-reste ouvert pendant les bascules de chips, la liste derrière
+reste ouvert pendant les bascules de chips et les choix de listes, la liste derrière
 se recalcule, le re-rendu préserve scroll du panneau, scroll
 de la liste et focus plus sélection de la recherche. Le
 composant rend le panneau, le plugin garde cet état.

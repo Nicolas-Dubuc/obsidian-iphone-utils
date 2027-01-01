@@ -717,6 +717,7 @@
   width: 26px; height: 26px; display: block;
 }
 
+/* __HOTE_DEBUT__ */
 /* Hote iframe cote parent, module hote-iframe.js. Classes
    nouvelles omc-vue-hote, omc-cadre, omc-feuille et omc-actif,
    sans collision avec les classes locales des plugins : un
@@ -801,4 +802,22 @@ body.is-phone:not(.has-native-chrome).omc-actif .mobile-navbar {
     var(--decalage-haut-obsidian, 106px)));
   border: 0;
   background: var(--omc-fond, #232629);
+}
+/* Plein ecran par-dessus l'en-tete, explorateur retro plein :
+   l'iframe remplit tout l'espace, aucune bande grise haut ni
+   bas. Pose par setPleinEcran de l'hote, declencheur metier. */
+.omc-cadre.omc-cadre-plein {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 999;
+}
+/* __HOTE_FIN__ */
+/* Navigation native bloquante, etat publie par chrome-natif
+   et pose par le pont : les pilules du haut descendent sous
+   la zone des boutons natifs reveles, cliquables au premier
+   tap, explorateur pilules deplacees des la revelation. */
+body.nav-native-bloquante .omc-sliders-haut {
+  top: calc(var(--bas-entete, 112px) + 8px);
 }

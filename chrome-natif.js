@@ -27,12 +27,41 @@ const ChromeNatifPartage = (() => {
     const getDocument = options.getDocument;
     const isActive = options.isActive;
     const isSheetOpen = options.isSheetOpen || (() => false);
+    /* Panneau ouvert complet, fiche ou ajout, explorateur
+       plugin.js panneauOuvert : le clavier n'est une
+       interruption a respecter que hors panneau. Repli sur
+       isSheetOpen pour les consommateurs existants. */
+    const isPanelOpen = options.isPanelOpen || isSheetOpen;
+    /* Etat navigation native publie, explorateur
+       navNativeBloquante : des qu'Obsidian revele son chrome,
+       les boutons natifs vivent a la hauteur des pilules du
+       haut, y62. L'etat bloquante part tout de suite, le pont
+       deplace les pilules sous la zone native, cliquables au
+       premier tap, et la geometrie est repoussee a chaque
+       changement. onEtat(etat) en option, aucun effet sans. */
+    const onEtat = options.onEtat || null;
     let observer = null;
     let timers = [];
     let generation = 0;
     let hiddenByUs = false;
     let revealedByUser = false;
+    let navNativeBloquante = false;
     let attempts = [];
+
+    function etat() {
+      return { navNativeBloquante,
+        navNativeMasquee: isHidden(),
+        chromeNative: hasNativeChrome(),
+        masqueeParNous: hiddenByUs,
+        reveleeParUtilisateur: revealedByUser };
+    }
+    function publierEtat() {
+      if (onEtat) onEtat(etat());
+    }
+    function poserBloquante(valeur) {
+      navNativeBloquante = Boolean(valeur);
+      publierEtat();
+    }
 
     function doc() {
       return getDocument() || null;
@@ -96,7 +125,7 @@ const ChromeNatifPartage = (() => {
       const w = win();
       const vv = w && w.visualViewport;
       const keyboard = Boolean(vv && w.innerHeight && w.innerHeight - vv.height > 120);
-      return keyboard && !isSheetOpen();
+      return keyboard && !isPanelOpen();
     }
 
     function execute(attempt) {
@@ -104,24 +133,33 @@ const ChromeNatifPartage = (() => {
       if (isHidden()) {
         hiddenByUs = true;
         revealedByUser = false;
+        poserBloquante(false);
         return;
       }
       if (interruption()) {
+        poserBloquante(true);
         schedule(700, attempt);
         return;
       }
       const now = Date.now();
       attempts = attempts.filter((x) => now - x < 10000);
       if (attempts.length >= 12) {
+        poserBloquante(true);
         schedule(Math.max(250, 10000 - (now - attempts[0])), 0);
         return;
       }
       const navbar = app && app.mobileNavbar;
-      if (!navbar || typeof navbar.hideNavigation !== "function") return;
+      if (!navbar || typeof navbar.hideNavigation !== "function") {
+        poserBloquante(true);
+        return;
+      }
       attempts.push(now);
       try {
         navbar.hideNavigation();
       } catch (e) { /* API interne absente ou changee. */ }
+      /* Geometrie repoussee des la tentative, comme
+         l'explorateur apres chaque executerMasquage. */
+      publierEtat();
       const gen = generation;
       const w = win();
       if (!w) return;
@@ -131,7 +169,9 @@ const ChromeNatifPartage = (() => {
         if (isHidden()) {
           hiddenByUs = true;
           revealedByUser = false;
+          poserBloquante(false);
         } else {
+          poserBloquante(true);
           const delays = [250, 600, 1200];
           if (attempt < delays.length) schedule(delays[attempt], attempt + 1);
         }
@@ -150,10 +190,13 @@ const ChromeNatifPartage = (() => {
           hiddenByUs = true;
           revealedByUser = false;
           cancelScheduled();
+          poserBloquante(false);
         } else if (hiddenByUs || revealedByUser) {
-          // Tap qui revele les boutons Obsidian : remasquer apres
-          // deux frames, reprises bornees.
+          // Tap qui revele les boutons Obsidian : pilules
+          // deplacees tout de suite, etat bloquante publie
+          // avant le remasquage, deux frames, reprises bornees.
           revealedByUser = true;
+          poserBloquante(true);
           scheduleTwoFrames(0);
         }
       });
@@ -167,8 +210,10 @@ const ChromeNatifPartage = (() => {
         hiddenByUs = true;
         revealedByUser = false;
         cancelScheduled();
+        poserBloquante(false);
         return;
       }
+      poserBloquante(true);
       scheduleTwoFrames(0);
     }
 
@@ -176,6 +221,7 @@ const ChromeNatifPartage = (() => {
       cancelScheduled();
       attempts = [];
       revealedByUser = false;
+      poserBloquante(false);
       if (!hiddenByUs && !isHidden()) return;
       hiddenByUs = false;
       const navbar = app && app.mobileNavbar;
@@ -194,7 +240,8 @@ const ChromeNatifPartage = (() => {
       restore();
     }
 
-    return { hide, restore, destroy, isHidden };
+    return { hide, restore, destroy, isHidden, etat,
+      isBloquante: () => navNativeBloquante };
   }
 
   /*

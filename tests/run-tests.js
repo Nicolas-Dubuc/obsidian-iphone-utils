@@ -123,6 +123,7 @@ const fauxDoc = {
   },
   querySelector: () => null,
 };
+const etatsNatifs = [];
 const natif = Chrome.createNativeChrome({
   app: { mobileNavbar: {
     hideNavigation: () => { cache++; classes.add("is-hidden-nav"); },
@@ -131,11 +132,17 @@ const natif = Chrome.createNativeChrome({
   getDocument: () => fauxDoc,
   isActive: () => true,
   isSheetOpen: () => false,
+  isPanelOpen: () => true,
+  onEtat: (etat) => etatsNatifs.push(etat.navNativeBloquante),
 });
 natif.hide();
 ok(cache === 1 && natif.isHidden(), "hideNavigation appele et verifie");
+ok(etatsNatifs[0] === true && etatsNatifs.includes(false) &&
+  natif.isBloquante() === false && natif.etat().navNativeMasquee,
+  "etat bloquante publie puis libere, geometrie repoussee");
 natif.restore();
 ok(restaure === 1 && !natif.isHidden(), "restoreNavigation appele");
+ok(natif.isBloquante() === false, "bloquante retiree a la restauration");
 
 // ------------------------------------------------------------------
 // Mini DOM synthetique pour tester les composants sans navigateur.
@@ -419,6 +426,30 @@ ok(Boolean(barreAnticipation.style.transform) &&
   barreAnticipation.style.transform.includes("translateY(-"),
   "anticipation par defaut monte au focus, vu " +
   barreAnticipation.style.transform);
+ok(barreAnticipation.diagnosticClavier().some((l) =>
+  l.includes("focus, amorce 328")),
+  "diagnostic clavier borne des le focus");
+const docDiag = fauxDocument();
+docDiag.body = docDiag.createElement("body");
+let diagRecu = null;
+const barreDiag = Chat.createBarreChat({
+  document: docDiag, placeholder: "Écris",
+  clavier: { hauteurApprise: 328,
+    onDiagnostic: (d, h, appris) => { diagRecu = [d, h, appris]; } },
+  onSend: async () => ({ ok: true }),
+});
+barreDiag.champ.fire("focus");
+ok(docDiag.body.classes.has("clavier-actif"),
+  "classe clavier-actif au focus");
+barreDiag.surGeometrie({ innerH: 546, vvH: 546, vvOffsetTop: 0,
+  iframeTop: 0, iframeBottom: 546, iframeH: 546,
+  basVisible: 546, leveeIframe: 0 });
+barreDiag.champ.fire("blur");
+ok(!docDiag.body.classes.has("clavier-actif"),
+  "classe clavier-actif retiree au blur");
+ok(barreDiag.diagnosticClavier().length <= 40 &&
+  barreDiag.diagnosticClavier().some((l) => l.includes("blur")),
+  "diagnostic clavier entrees bornees");
 let focusDirect = 0;
 let blurDirect = 0;
 let apprisDirect = 0;
@@ -808,6 +839,51 @@ ok(geoClavier.iframeH === 874 && geoClavier.leveeIframe === 328 &&
 ok(Hote.signatureGeometrieClavier(geoClavier) ===
   Hote.signatureGeometrieClavier(Object.assign({}, geoClavier)),
   "signature clavier stable");
+const geoComplete = Hote.calculerGeometrieHaut(
+  { hautVue: 106, navNativeBloquante: true,
+    hauteurBarreNative: 999, variablesTheme: { "text-normal": "#fff" } },
+  Chrome.geometrieHaut);
+ok(geoComplete.zoneSureHaut === 59 &&
+  geoComplete.insetBasNatif === 0 &&
+  geoComplete.hauteurBarreNative === 180 &&
+  geoComplete.navNativeBloquante &&
+  geoComplete.variablesTheme["text-normal"] === "#fff",
+  "geometrie forme prouvee, inset bas zero, barre bornee");
+ok(Hote.jsonPourScript({ a: "</" + "script>&" }) ===
+  '{"a":"\\u003c/script\\u003e\\u0026"}',
+  "jsonPourScript chevrons esperluette");
+ok(Hote.remplacerMarqueurs("x __A__ y __B__",
+  { __A__: "1", __B__: "__A__" }) === "x 1 y __A__",
+  "marqueurs un seul passage, donnees non reinterpretees");
+let marqueurRefuse = false;
+try { Hote.remplacerMarqueurs("__A__ __A__", { __A__: "1" }); }
+catch (e) { marqueurRefuse = true; }
+ok(marqueurRefuse, "marqueur double refuse");
+const varsPosees = {};
+const classesBody = new Set();
+const docGeo = {
+  documentElement: { style: {
+    setProperty: (n, v) => { varsPosees[n] = v; } } },
+  body: { classList: { toggle: (n, f) =>
+    f ? classesBody.add(n) : classesBody.delete(n) } },
+};
+const appliquee = Hote.appliquerGeometrieIframe(
+  { hautEntete: 0, basEntete: 999, gaucheEntete: 64,
+    droiteEntete: 286, zoneSureHaut: 0, zoneSureBas: 34,
+    insetBasNatif: 0, chromeNative: true,
+    navNativeMasquee: false, navNativeBloquante: true,
+    variablesTheme: { "text-normal": "#ffffff",
+      "mauvais": "url(x);}", "long": "x".repeat(81) } },
+  { document: docGeo, telephone: true });
+ok(varsPosees["--haut-entete"] === "62px" &&
+  varsPosees["--bas-entete"] === "240px" &&
+  varsPosees["--zone-sure"] === "59px" &&
+  varsPosees["--obsidian-text-normal"] === "#ffffff" &&
+  !("--obsidian-mauvais" in varsPosees) &&
+  !("--obsidian-long" in varsPosees) &&
+  classesBody.has("nav-native-bloquante") &&
+  appliquee.classes["chrome-native"] === true,
+  "geometrie pont bornee, planchers, theme valide, classes");
 
 function fausseClassList() {
   const classes = new Set();
@@ -847,6 +923,7 @@ async function testsHoteIframe() {
   let geoClavierRecue = null;
   const pont = Hote.creerPontIframe({ prefixe: "test",
     fenetre: fenetrePont, delaiReponse: 20,
+    appliquerGeometrie: { document: docGeo, telephone: true },
     surEtat: (etat) => { etatRecu = etat; },
     surGeometrie: (g) => { geoRecue = g; },
     surGeometrieClavier: (g) => { geoClavierRecue = g; } });
@@ -855,7 +932,7 @@ async function testsHoteIframe() {
   const promesse = pont.intention("ecrire", { chemin: "a.md" });
   ok(postes[1].type === "test:intention" && postes[1].id === 1 &&
     postes[1].intention === "ecrire", "pont intention identifiant");
-  ecouteurPont({ data: { type: "test:resultat", id: 1,
+  ecouteurPont({ source: fenetrePont.parent, data: { type: "test:resultat", id: 1,
     resultat: { ok: true } } });
   ok((await promesse).ok === true && pont.enAttente() === 0,
     "pont reponse resolue par identifiant");
@@ -864,13 +941,37 @@ async function testsHoteIframe() {
   pont.signalerEtat({ editing: true });
   ok(postes[postes.length - 1].type === "test:etat-interface",
     "pont etat interface signale");
-  ecouteurPont({ data: { type: "test:etat", etat: { valeur: 3 } } });
-  ecouteurPont({ data: { type: "test:geometrie",
+  ecouteurPont({ source: fenetrePont.parent, data: { type: "test:etat", etat: { valeur: 3 } } });
+  ecouteurPont({ source: fenetrePont.parent, data: { type: "test:geometrie",
     geometrie: { decalage: 106 } } });
-  ecouteurPont({ data: { type: "test:geometrie-clavier",
+  ecouteurPont({ source: fenetrePont.parent, data: { type: "test:geometrie-clavier",
     geometrie: { leveeIframe: 328 } } });
   ok(etatRecu.valeur === 3 && geoRecue.decalage === 106 &&
     geoClavierRecue.leveeIframe === 328, "pont etat et geometries recus");
+  ecouteurPont({ source: {}, data: { type: "test:etat",
+    etat: { valeur: 99 } } });
+  ok(etatRecu.valeur === 3, "pont garde source parent");
+  pont.signalerClavier("focus");
+  pont.signalerClavier("blur");
+  ok(postes[postes.length - 2].type === "test:clavier-focus" &&
+    postes[postes.length - 1].type === "test:clavier-blur",
+    "pont signaux clavier focus blur");
+  const progresRecus = [];
+  const promesseProgres = pont.intention("long", {},
+    { surProgres: (pr) => progresRecus.push(pr) });
+  ecouteurPont({ source: fenetrePont.parent,
+    data: { type: "test:progres", id: promesseProgres.id,
+      progres: { octets: 10 } } });
+  promesseProgres.annuler();
+  ok(progresRecus.length === 1 && progresRecus[0].octets === 10 &&
+    postes[postes.length - 1].type === "test:annulation" &&
+    postes[postes.length - 1].id === promesseProgres.id,
+    "pont progression et annulation par identifiant");
+  ecouteurPont({ source: fenetrePont.parent,
+    data: { type: "test:resultat", id: promesseProgres.id,
+      resultat: { ok: false, code: "annule" } } });
+  ok((await promesseProgres).code === "annule",
+    "pont resultat annulation resolu");
   const sansReponse = await pont.intention("muet", {});
   ok(sansReponse.ok === false && pont.enAttente() === 0,
     "pont repli borne parent muet");
@@ -887,7 +988,10 @@ async function testsHoteIframe() {
     visualViewport: { height: 874, offsetTop: 0, scale: 1,
       addEventListener: () => {}, removeEventListener: () => {} },
     getComputedStyle: () => ({ paddingTop: "59px",
-      paddingBottom: "34px", marginTop: "0px" }),
+      paddingBottom: "34px", marginTop: "0px",
+      marginBottom: "50px", height: "0px",
+      getPropertyValue: (nom) =>
+        nom === "--text-normal" ? "#ffffff" : "" }),
     requestAnimationFrame: (fn) => {
       const id = prochainRaf++; rafEnAttente.set(id, fn); return id; },
     cancelAnimationFrame: (id) => rafEnAttente.delete(id),
@@ -898,7 +1002,8 @@ async function testsHoteIframe() {
   doc.createElement = () => fauxElement(doc);
   const feuille = fauxElement(doc);
   feuille.style = { vars: {},
-    setProperty: (nom, valeur) => { feuille.style.vars[nom] = valeur; } };
+    setProperty: (nom, valeur) => { feuille.style.vars[nom] = valeur; },
+    removeProperty: (nom) => { delete feuille.style.vars[nom]; } };
   const conteneur = fauxElement(doc);
   conteneur.closest = () => feuille;
   conteneur.createEl = (tag, opts) => {
@@ -923,11 +1028,19 @@ async function testsHoteIframe() {
       feuille: "feuille-test", actif: "actif-test" },
     etatInterfaceInitial: { editing: false },
     etatPourIframe: async () => ({ valeur: 7 }),
-    surIntention: async (nom, payload) => {
+    surIntention: async (nom, payload, h, contexte) => {
       intentions.push([nom, payload]);
+      if (nom === "long") {
+        contexte.progres({ octets: 5 });
+        return { ok: true, annule: contexte.annulation.annule };
+      }
       return { ok: true, echo: nom };
     },
+    surPret: (h) => h.repondre({ type: "test:detail-etat",
+      fichier: null }),
+    vueActive: () => true,
     navigationNativeMasquee: () => true,
+    navigationNativeBloquante: () => true,
     geometrieHautBase: Chrome.geometrieHaut });
   const iframe = hote.ouvrir();
   ok(iframe && iframe.attrs.sandbox === "allow-scripts" &&
@@ -947,8 +1060,15 @@ async function testsHoteIframe() {
     data: { type: "test:pret" } });
   ok(iframe.messages.some((m) => m.type === "test:etat" &&
       m.etat.valeur === 7) &&
-    iframe.messages.some((m) => m.type === "test:geometrie"),
-    "hote etat et geometrie apres pret");
+    iframe.messages.some((m) => m.type === "test:geometrie" &&
+      m.navNativeBloquante === true &&
+      m.insetBasNatif === 0 && m.hauteurBarreNative === 50 &&
+      m.variablesTheme["text-normal"] === "#ffffff" &&
+      m.geometrie.decalage === 106) &&
+    iframe.messages.some((m) => m.type === "test:detail-etat") &&
+    iframe.messages.some((m) =>
+      m.type === "test:geometrie-clavier" && m.raison === "pret"),
+    "hote pret complet, geometrie plate, clavier pret");
   await ecouteursWin.message({ source: iframe.contentWindow,
     data: { type: "test:etat-interface",
       etat: { editing: true } } });
@@ -969,7 +1089,64 @@ async function testsHoteIframe() {
   ok(iframe.messages.length > avantResize, "hote resize geometries");
   hote.sonderGeometrieClavier();
   ok(rafEnAttente.size === 1, "hote sondage clavier borne arme");
+  await ecouteursWin.message({ source: iframe.contentWindow,
+    data: { type: "test:clavier-blur" } });
+  ok(rafEnAttente.size === 1, "hote sondage au blur aussi");
+  ok(hote.setPanneauOuvert(true) === true &&
+    doc.body.classList.contains("omc-panneau-ouvert"),
+    "hote panneau ouvert classe body");
+  ok(hote.setPanneauOuvert(false) === false &&
+    !doc.body.classList.contains("omc-panneau-ouvert"),
+    "hote panneau ferme classe retiree");
+  ok(hote.setPleinEcran(true) === true &&
+    iframe.classList.contains("omc-cadre-plein"),
+    "hote plein ecran classe cadre");
+  hote.setPleinEcran(false);
+  ok(!iframe.classList.contains("omc-cadre-plein"),
+    "hote plein ecran retire");
+  ok(hote.majDocument("<html>synthetique</html>") === false,
+    "hote document identique non recharge");
+  hote.setSuspension(true);
+  ok(hote.majDocument("<html>autre</html>") === false &&
+    iframe.srcdoc.includes("synthetique"),
+    "hote suspension bloque le rechargement");
+  hote.resynchroniserDocument("<html>autre</html>");
+  ok(hote.suspendu === false &&
+    hote.majDocument("<html>autre</html>") === false &&
+    hote.majDocument("<html>trois</html>") === true &&
+    iframe.srcdoc.includes("trois"),
+    "hote resynchronisation silencieuse puis maj");
+  await ecouteursWin.message({ source: iframe.contentWindow,
+    data: { type: "test:annulation", id: 9 } });
+  await ecouteursWin.message({ source: iframe.contentWindow,
+    data: { type: "test:intention", id: 9, intention: "long",
+      payload: {} } });
+  ok(iframe.messages.some((m) => m.type === "test:progres" &&
+      m.id === 9 && m.progres.octets === 5) &&
+    iframe.messages.some((m) => m.type === "test:resultat" &&
+      m.id === 9 && m.resultat.annule === true),
+    "hote progression et annulation contexte intention");
+  const evenementsWs = {};
+  let chromeWs = 0;
+  let geoWs = 0;
+  let restaureWs = 0;
+  const branche = Hote.brancherWorkspace({
+    app: { workspace: {
+      on: (nom, fn) => { evenementsWs[nom] = fn; return {}; },
+      onLayoutReady: (fn) => fn(),
+    } },
+    registerEvent: () => {},
+    surChrome: () => { chromeWs++; },
+    surGeometrieToutesVues: () => { geoWs++; },
+    surRestaurationInitiale: () => { restaureWs++; },
+  });
+  evenementsWs["active-leaf-change"]();
+  evenementsWs["layout-change"]();
+  ok(branche && chromeWs === 3 && geoWs === 1 && restaureWs === 1,
+    "branchement workspace feuille layout pret restauration");
   hote.detruire();
+  ok(!("--omc-decalage-haut" in feuille.style.vars),
+    "hote destruction variables decalage retirees");
   ok(hote.iframe === null && rafEnAttente.size === 0 &&
     !ecouteursWin.message && !ecouteursWin.resize &&
     !feuille.classList.contains("omc-feuille") &&

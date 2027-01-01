@@ -107,7 +107,8 @@ const ChatPartage = (() => {
    *   si ok est faux ou si ca leve, champ vide et statut si ok
    * - onAnnuler() pour le bouton Annuler du statut
    * - clavier {anticipation, hauteurApprise,
-   *   onHauteurApprise(hauteur), onFocus, onBlur} anticipation
+   *   onHauteurApprise(hauteur, diagnostic), onDiagnostic(
+   *   diagnostic, hauteur, appris), onFocus, onBlur} anticipation
    *   par defaut pour l'iframe, false en DOM direct ou le
    *   viewport retreci porte deja la barre : aucun transform
    *   ni apprentissage, onFocus et onBlur toujours appeles, le
@@ -292,6 +293,38 @@ const ChatPartage = (() => {
     let minuteurApprentissage = null;
     let hauteurApprise = clavier.hauteurApprise > 0
       ? clavier.hauteurApprise : null;
+    /* Diagnostic clavier borne, explorateur bridge.js :
+       entrees horodatees depuis le focus, 40 maximum, valeurs
+       brutes iframe et parent, persiste par le plugin en
+       option. Sans lui, le prochain defaut clavier redevient
+       une hypothese. */
+    let diagnosticClavier = [];
+    let debutFocus = 0;
+    function maintenantMs() {
+      return typeof performance !== "undefined" && performance.now
+        ? performance.now() : Date.now();
+    }
+    function diagClavier(quoi) {
+      diagnosticClavier.push(
+        Math.round(maintenantMs() - debutFocus) + " ms " + quoi);
+      if (diagnosticClavier.length > 40) diagnosticClavier.shift();
+    }
+    function brutIframe() {
+      const vv = win && win.visualViewport;
+      return "iframe innerH " + (win ? win.innerHeight : "?") +
+        " vv " + (vv ? Math.round(vv.height) + "/" +
+          Math.round(vv.offsetTop) : "absent");
+    }
+    function brutParent() {
+      const g = geometrieParent;
+      if (!g) return "parent absent";
+      return "parent innerH " + g.innerH + " vv " +
+        (g.vvH === null || g.vvH === undefined ? "absent"
+          : Math.round(g.vvH) + "/" + Math.round(g.vvOffsetTop || 0)) +
+        " iframe " + Math.round(g.iframeTop) + ".." +
+        Math.round(g.iframeBottom) + " basVisible " +
+        Math.round(g.basVisible) + " leveeIframe " + g.leveeIframe;
+    }
 
     function transformActuel() {
       if (!win || !win.getComputedStyle) return 0;
@@ -322,6 +355,7 @@ const ChatPartage = (() => {
       barre.style.transitionDuration = duree || "";
       barre.style.transform = hauteur !== 0
         ? "translateY(" + (-hauteur) + "px)" : "";
+      if (champActif) diagClavier("barre vers " + hauteur);
     }
     function apprendreClavier() {
       minuteurApprentissage = null;
@@ -337,8 +371,16 @@ const ChatPartage = (() => {
       } else if (levee !== null && levee > 0) {
         hauteurApprise = levee + reserveChat();
       }
+      diagClavier("mesure retrecissement " + retreci +
+        " levee " + levee + ", amorce " + hauteurAmorce +
+        ", " + brutIframe() + ", " + brutParent());
+      const diagnostic = diagnosticClavier.join("\n");
       if (hauteurApprise && clavier.onHauteurApprise) {
-        clavier.onHauteurApprise(hauteurApprise);
+        clavier.onHauteurApprise(hauteurApprise, diagnostic);
+      }
+      if (clavier.onDiagnostic) {
+        clavier.onDiagnostic(diagnostic, hauteurApprise,
+          hauteurApprise !== null);
       }
     }
     barre.surGeometrie = function (geometrie) {
@@ -349,28 +391,44 @@ const ChatPartage = (() => {
         if (retreci <= 8) {
           enFermeture = false;
           placerBarre(0, "0s");
+          diagClavier("geometrie iframe regrossie, " +
+            "transform relache");
         }
         return;
       }
       if (!champActif) return;
       if (retreci > 8) {
-        placerBarre(hauteurAmorce - reserveChat() - retreci, "0s");
+        const cible = hauteurAmorce - reserveChat() - retreci;
+        diagClavier("geometrie retrecissement " + retreci +
+          " cible " + cible + ", " + brutParent());
+        placerBarre(cible, "0s");
         return;
       }
       if (barre.getBoundingClientRect) {
         const levee = calculerLevee(geometrieParent,
           barre.getBoundingClientRect().bottom - transformActuel());
+        diagClavier("geometrie levee " + levee + ", " +
+          brutParent());
         if (levee !== null && levee > 0) placerBarre(levee, ".18s");
       }
     };
     champ.addEventListener("focus", () => {
       champActif = true;
+      debutFocus = maintenantMs();
+      diagnosticClavier = [];
+      if (doc.body && doc.body.classList) {
+        doc.body.classList.add("clavier-actif");
+      }
       enFermeture = false;
       if (anticipation) {
         hauteurReference = Math.max(win ? win.innerHeight : 0,
           geometrieParent && geometrieParent.iframeH
             ? geometrieParent.iframeH : 0);
         hauteurAmorce = hauteurApprise || 328;
+        diagClavier("focus, amorce " + hauteurAmorce +
+          (hauteurApprise ? " apprise" : " 328 mesuree, a apprendre") +
+          " reference " + hauteurReference + ", " +
+          brutIframe() + ", " + brutParent());
         placerBarre(Math.max(0, hauteurAmorce - reserveChat()), ".25s");
         if (win && win.setTimeout) {
           if (minuteurApprentissage) {
@@ -383,6 +441,10 @@ const ChatPartage = (() => {
     });
     champ.addEventListener("blur", () => {
       champActif = false;
+      if (doc.body && doc.body.classList) {
+        doc.body.classList.remove("clavier-actif");
+      }
+      diagClavier("blur");
       if (anticipation) {
         if (win && minuteurApprentissage) {
           win.clearTimeout(minuteurApprentissage);
@@ -413,7 +475,11 @@ const ChatPartage = (() => {
       if (segmenteEl && segmenteEl.maj) segmenteEl.maj(key);
       majPlaceholder();
     };
+    barre.diagnosticClavier = () => diagnosticClavier.slice();
     barre.detruire = function () {
+      if (doc.body && doc.body.classList) {
+        doc.body.classList.remove("clavier-actif");
+      }
       if (win && minuteurApprentissage) {
         win.clearTimeout(minuteurApprentissage);
       }

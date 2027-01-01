@@ -29,25 +29,39 @@ Ordre de concaténation au build, les dépendances d'abord :
   multi-choix OU dans une famille, ET entre familles,
   recherche sans accents ni casse par mots. Le compte affiché
   sur un chip égale le compte résultant si on bascule ce chip.
-- `chrome-natif.js` (435 lignes) : chrome natif Obsidian 1.16
+- `chrome-natif.js` (482 lignes) : chrome natif Obsidian 1.16
   en meilleur effort (hideNavigation feature-détecté, deux
   frames, reprises bornées 250, 600, 1200 ms, plafond
-  anti-boucle, restauration), chrome d'interface au geste
+  anti-boucle, restauration, état navigation native bloquante
+  publié par `onEtat` dès la révélation, pilules du haut
+  déplacées sous la zone native, géométrie repoussée à chaque
+  changement, crochet panneau ouvert complet fiche ou ajout),
+  chrome d'interface au geste
   complet (tap vide bascule, défilement masque, momentum,
   sélection, panneau fermé au tap dehors), géométrie du haut
   avec planchers Dynamic Island. Aucun contrôle essentiel ne
   dépend du masquage, aucun contrôle essentiel en zone native.
-- `hote-iframe.js` (504 lignes) : hôte iframe et pont
+- `hote-iframe.js` (933 lignes) : hôte iframe et pont
   postMessage entre le parent Obsidian et l'interface, le
   mécanisme qui supprime le flash du chrome natif au toucher
-  et isole le CSS hôte. Côté parent : iframe srcdoc sandbox
-  allow-scripts, décalage haut mesuré, géométries haut et
-  clavier, sondage clavier borné, intentions typées répondues
-  par identifiant, nettoyage à la fermeture. Côté iframe :
-  intentions avec repli borné, état d'interface signalé, état
-  et géométries reçus. Préfixe de protocole, titre, classes,
-  document et gestionnaires en options, aucun vocabulaire
-  métier. Calculs de géométrie purs testables en Node.
+  et isole le CSS hôte, corrigé le 31 déc. 2026 selon l'audit
+  d'écart depuis l'explorateur prouvé au doigt. Côté parent :
+  iframe srcdoc sandbox allow-scripts, décalage haut mesuré,
+  sonde complète insets, barre native et variables thème,
+  géométrie haut en forme plate prouvée plus objet imbriqué,
+  handshake pret avec géométrie clavier, signaux focus et
+  blur sondés des deux côtés, panneau ouvert et plein écran
+  génériques, rechargement document gardé avec suspension et
+  resynchronisation silencieuse, progression et annulation
+  par identifiant, branchement workspace, nettoyage complet
+  variables de décalage comprises. Côté iframe : intentions
+  avec repli borné, progression et annulation, garde source
+  parent, application de géométrie bornée avec planchers
+  Dynamic Island, variables thème validées et classes chrome
+  dont `nav-native-bloquante`, données initiales embarquées
+  par marqueurs et `jsonPourScript`. Préfixe de protocole,
+  titre, classes, document et gestionnaires en options, aucun
+  vocabulaire métier. Calculs purs testables en Node.
 - `composants.js` (517 lignes) : dock onglets pilule verre
   bottom 18, rangée utilitaire Filtres à gauche et pilule Git
   et X à droite bottom 92, panneau filtres chips vers le
@@ -56,14 +70,15 @@ Ordre de concaténation au build, les dépendances d'abord :
   pastilles et badges, garde anti-vol de focus. Contenu en
   options, document en option pour l'iframe comme pour la vue
   directe.
-- `chat.js` (431 lignes) : barre chat au pouce pleine largeur
+- `chat.js` (497 lignes) : barre chat au pouce pleine largeur
   en bas de fiche, segmenté de destinations ou question,
   garde focus sur le segmenté et la flèche d'envoi, sémantique
   Entrée et double Entrée en mode citation, brouillon conservé
   si l'envoi échoue, anticipation de la hauteur de clavier
   apprise et levée exacte depuis la géométrie du parent,
-  composition avec le X natif du clavier par les classes de
-  `commun.css`.
+  diagnostic clavier borné à 40 entrées horodatées, classe
+  `clavier-actif`, composition avec le X natif du clavier par
+  les classes de `commun.css`.
 - `autocomplete.js` (298 lignes) : autocomplete wikiliens
   `[[` et `@`, recherche sans accents, classement, insertion
   exacte, panneau qui ne vole jamais le focus, Entrée choisit
@@ -75,19 +90,21 @@ Ordre de concaténation au build, les dépendances d'abord :
   section, annulation du bloc exact, gardes anti-écrasement
   par instantané et par empreinte SHA-256, brouillon conservé
   en conflit.
-- `commun.css` (782 lignes) : styles `omc-` de tous les
+- `commun.css` (821 lignes) : styles `omc-` de tous les
   composants, palette en variables `--omc-*`, deux préréglages
   `data-omc-palette="lectures"` (anthracite, bordeaux,
   turquoise) et `data-omc-palette="cartes"` (anthracite,
   orange, vert forêt), zéro dégradé, titres complets jamais
   tronqués, mouvement et transparence réduits respectés.
 
-- `bundle_iframe.py` : helper de build générique, vendoré
-  dans `scripts/` du plugin par le même script de
+- `bundle_iframe.py` (142 lignes) : helper de build générique,
+  vendoré dans `scripts/` du plugin par le même script de
   synchronisation. Sections par marqueurs exactement une
   fois, retrait des exports partagés, échappements script et
-  style, assemblage du document iframe, interdits de contenu
-  en option. Le plugin garde ses fichiers, son ordre et ses
+  style, `commun.css` en couche cascade `@layer omc` parent
+  et iframe, JSON sûr pour script, assemblage du document
+  iframe, interdits et contrôles lookbehind et dégradé en
+  option. Le plugin garde ses fichiers, son ordre et ses
   sections.
 
 Chaque module JS est un IIFE qui définit une constante
@@ -121,7 +138,9 @@ modules et met à jour le SHA épinglé dans
 3. Brancher le build : concaténer les modules JS dans
    l'ordre, retirer chaque bloc d'export au marqueur unique
    vérifié exactement une fois, échouer bruyamment sinon.
-   Concaténer `commun.css` avant les styles du plugin.
+   Concaténer `commun.css` en couche `@layer omc` avant les
+   styles du plugin, parent et iframe, sinon une règle
+   générique écrase une règle locale à classe simple.
 4. Poser la palette : classe `omc` et
    `data-omc-palette` sur la racine de la vue, ou variables
    `--omc-*` redéfinies.
@@ -133,10 +152,22 @@ l'explorateur de lectures vendorent les modules au même SHA
 épinglé. Le module `hote-iframe.js` et le helper
 `bundle_iframe.py`, extraits le 31 déc. 2026 depuis la
 migration iframe de Card Maker, sont adoptés par Card Maker
-d'abord, en 0.6.1. L'explorateur de lectures migrera sur ce
+d'abord, en 0.6.1, puis corrigés selon l'audit d'écart depuis
+l'explorateur prouvé au doigt, 12 corrections, Card Maker
+d'abord en 0.6.3. L'explorateur de lectures migrera sur ce
 module après confirmation au doigt de l'utilisateur sur Card
 Maker, un plugin à la fois : son hôte iframe et son pont
-locaux, prouvés au doigt, restent intacts jusque là.
+locaux, prouvés au doigt, restent intacts jusque là. Ne pas
+migrer dans la même tranche : sa barre chat locale, son geste
+chrome local, son build gabarit.
+
+Nettoyage plugin au déchargement, liste exacte : déconnecter
+l'observateur chrome par `destroy()` du gestionnaire natif,
+restaurer la navigation, retirer du body les classes actif et
+panneau ouvert, génériques et propres au plugin, par
+`nettoyerChromePlugin`. Fermeture de vue : `detruire()` de
+l'hôte retire sondage, écouteurs, classes feuille, actif et
+panneau, plein écran, palette et variables de décalage.
 
 Patron panneau filtres à garder côté plugin : le panneau
 reste ouvert pendant les bascules de chips, la liste derrière
@@ -169,6 +200,7 @@ trouvés, est dans `AUDIT-2026-12-30.md`.
 
 ```bash
 node tests/run-tests.js
+python3 tests/test_bundle_iframe.py
 node tests/simulation/capture.js /tmp/omc-simulation
 ```
 
